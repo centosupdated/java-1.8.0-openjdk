@@ -25,8 +25,11 @@
 %ifarch ppc
 %global archinstall ppc
 %endif
-%ifarch %{power64}
+%ifarch %{ppc64be}
 %global archinstall ppc64
+%endif
+%ifarch %{ppc64le}
+%global archinstall ppc64le
 %endif
 %ifarch %{ix86}
 %global archinstall i386
@@ -123,7 +126,7 @@
 
 Name:    java-%{javaver}-%{origin}
 Version: %{javaver}.%{updatever}
-Release: 2.%{buildver}%{?dist}
+Release: 7.%{buildver}%{?dist}
 # java-1.5.0-ibm from jpackage.org set Epoch to 1 for unknown reasons,
 # and this change was brought into RHEL-4.  java-1.5.0-ibm packages
 # also included the epoch in their virtual provides.  This created a
@@ -164,10 +167,13 @@ Source10: policytool.desktop.in
 Source11: nss.cfg
 
 # Removed libraries that we link instead
-Source12: remove-intree-libraries.sh
+Source12: %{name}-remove-intree-libraries.sh
 
 # Ensure we aren't using the limited crypto policy
 Source13: TestCryptoLevel.java
+
+# Print library settings from JDK
+Source14: RH1187252.java
 
 # New versions of config files with aarch64 support. This is not upstream yet.
 Source100: config.guess
@@ -181,7 +187,7 @@ Patch1:   %{name}-accessible-toolkit.patch
 # Restrict access to java-atk-wrapper classes
 Patch3: java-atk-wrapper-security.patch
 # RHBZ 808293
-Patch4: PStack-808293.patch
+Patch4: %{name}-PStack-808293.patch
 # Allow multiple initialization of PKCS11 libraries
 Patch5: multiple-pkcs11-library-init.patch
 # Include all sources in src.zip
@@ -214,6 +220,12 @@ Patch401: fix_ZERO_ARCHDEF_ppc.patch
 # https://bugs.openjdk.java.net/browse/JDK-8067331
 Patch402: atomic_linux_zero.inline.hpp.patch
 
+# RH1191652; fix name of ppc64le architecture
+Patch500: %{name}-rh1191652-hotspot.patch
+Patch501: %{name}-rh1191652-root.patch
+Patch502: %{name}-rh1191652-jdk.patch
+Patch503: %{name}-rh1191652-hotspot-aarch64.patch
+
 Patch9999: enableArm64.patch
 
 BuildRequires: autoconf
@@ -242,7 +254,7 @@ BuildRequires: pkgconfig
 BuildRequires: xorg-x11-proto-devel
 #BuildRequires: redhat-lsb
 BuildRequires: zip
-BuildRequires: java-1.8.0-openjdk-devel
+BuildRequires: java-1.7.0-openjdk-devel
 # Zero-assembler build requirement.
 %ifnarch %{jit_arches}
 BuildRequires: libffi-devel
@@ -400,6 +412,7 @@ need to.
 
 %prep
 %setup -q -c -n %{uniquesuffix} -T -a 0
+ln -s jdk8 openjdk
 %ifarch %{aarch64}
 pushd jdk8
 rm -r hotspot
@@ -420,9 +433,8 @@ cp %{SOURCE101} jdk8/common/autoconf/build-aux/
 # Remove libraries that are linked
 sh %{SOURCE12}
 
-%ifarch %{aarch64}
+# Add AArch64 support to configure & JDK build
 %patch9999
-%endif
 
 %patch201
 %patch202
@@ -447,6 +459,16 @@ sh %{SOURCE12}
 %patch400
 %patch401
 %patch402
+
+# HotSpot ppc64le patch is different depending
+# on whether we are using 2.5 or 2.6 HotSpot.
+%ifarch %{aarch64}
+%patch503
+%else
+%patch500
+%endif
+%patch501
+%patch502
 
 # Extract systemtap tapsets
 %if %{with_systemtap}
@@ -525,7 +547,7 @@ bash ../../configure \
 %ifarch %{aarch64}
     --with-user-release-suffix="aarch64-%{aarch64_updatever}-%{aarch64_buildver}-%{aarch64_changesetid}" \
 %endif
-    --with-boot-jdk=/usr/lib/jvm/java-openjdk \
+    --with-boot-jdk=/usr/lib/jvm/java-1.7.0-openjdk \
     --with-debug-level=%{debugbuild} \
     --enable-unlimited-crypto \
     --with-zlib=system \
@@ -537,6 +559,9 @@ bash ../../configure \
     --with-extra-cxxflags="$EXTRA_CPP_FLAGS" \
     --with-extra-cflags="$EXTRA_CFLAGS" \
     --with-num-cores="$NUM_PROC"
+
+cat spec.gmk
+cat hotspot-spec.gmk
 
 # The combination of FULL_DEBUG_SYMBOLS=0 and ALT_OBJCOPY=/does_not_exist
 # disables FDS for all build configs and reverts to pre-FDS make logic.
@@ -575,6 +600,10 @@ echo "sun.zoneinfo.dir=/usr/share/javazi" >> $JAVA_HOME/jre/lib/tz.properties
 # Check unlimited policy has been used
 $JAVA_HOME/bin/javac -d . %{SOURCE13}
 $JAVA_HOME/bin/java TestCryptoLevel
+
+# Print library paths from JDK
+$JAVA_HOME/bin/javac -d . %{SOURCE14}
+$JAVA_HOME/bin/java RH1187252
 
 # Check debug symbols are present and can identify code
 SERVER_JVM="$JAVA_HOME/jre/lib/%{archinstall}/server/libjvm.so"
@@ -1250,8 +1279,10 @@ exit 0
 %config(noreplace) %{_jvmdir}/%{jredir}/lib/security/nss.cfg
 %{_jvmdir}/%{jredir}/lib/audio/
 %ifarch %{jit_arches}
+%ifnarch %{ppc64}
 %attr(664, root, root) %ghost %{_jvmdir}/%{jredir}/lib/%{archinstall}/server/classes.jsa
 %attr(664, root, root) %ghost %{_jvmdir}/%{jredir}/lib/%{archinstall}/client/classes.jsa
+%endif
 %endif
 
 %{_jvmdir}/%{jredir}/lib/%{archinstall}/server/
@@ -1330,6 +1361,62 @@ exit 0
 %{_jvmdir}/%{jredir}/lib/accessibility.properties
 
 %changelog
+* Wed Mar 18 2015 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.31-7.b13
+- Set archinstall to ppc64le on that platform.
+- Resolves: rhbz#1194378
+
+* Wed Mar 04 2015 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.31-6.b13
+- Adjust ppc64le HotSpot patch for OpenJDK 8.
+- Enable AArch64 configure/JDK patch on all archs to minimise patching issues.
+- Adjust ppc64le patches to apply after the enableAArch64 patch.
+- Add %%{name} prefix to patches to avoid conflicts with OpenJDK 7 versions.
+- Resolves: rhbz#1194378
+
+* Tue Mar 03 2015 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.31-5.b13
+- Provide AArch64 version of RH1191652 HotSpot patch.
+- Resolves: rhbz#1194378
+
+* Wed Feb 18 2015 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.31-4.b13
+- Actually add test case Java file.
+- Resolves: rhbz#1194378
+
+* Wed Feb 18 2015 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.31-4.b13
+- Override ppc64le as ppc64 only in hotspot-spec.gmk so as not to disrupt JDK build.
+- Add property test case from java-1.7.0-openjdk build.
+- Resolves: rhbz#1194378
+
+* Wed Feb 18 2015 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.31-4.b13
+- Set OPENJDK_TARGET_CPU_LEGACY to ppc64 so as not to mess up HotSpot build.
+- Add -DABI_ELFv2 to CFLAGS on ppc64le to match OpenJDK 7.
+- Print contents of hotspot-spec.gmk
+- Resolves: rhbz#1194378
+
+* Wed Feb 18 2015 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.31-4.b13
+- Fix path to spec.gmk.
+- Resolves: rhbz#1194378
+
+* Tue Feb 17 2015 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.31-4.b13
+- Print contents of spec.gmk to see what is being passed to the HotSpot build.
+- Resolves: rhbz#1194378
+
+* Tue Feb 17 2015 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.31-4.b13
+- Remove patch to generated-configure.sh as RPM re-generates it.
+- Resolves: rhbz#1194378
+
+* Tue Feb 17 2015 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.31-4.b13
+- Fix configure script to use ppc64le, not ppc64.
+- Add ppc64le support to LIBJSOUND_CFLAGS.
+- Add a jvm.cfg for ppc64le
+- Resolves: rhbz#1194378
+
+* Tue Feb 17 2015 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.31-4.b13
+- Report ppc64le as the architecture on ppc64le, not ppc64.
+- Resolves: rhbz#1194378
+
+* Tue Jan 27 2015 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.31-3.b13
+- Depend on java-1.7.0-openjdk to build instead.
+- Resolves: rhbz#1194378
+
 * Fri Jan 16 2015 Severin Gehwolf <sgehwolf@redhat.com> - 1:1.8.0.31-2.b13
 - Replace unmodified java.security file via headless post scriptlet.
 - Resolves: RHBZ#1180301
