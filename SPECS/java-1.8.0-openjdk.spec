@@ -14,7 +14,7 @@
 # Always set this so the nss.cfg file is not broken
 %global NSS_LIBDIR %(pkg-config --variable=libdir nss)
 
-#fix for https://bugzilla.redhat.com/show_bug.cgi?id=1111349
+# fix for https://bugzilla.redhat.com/show_bug.cgi?id=1111349
 %global _privatelibs libmawt[.]so.*
 %global __provides_exclude ^(%{_privatelibs})$
 %global __requires_exclude ^(%{_privatelibs})$
@@ -84,12 +84,12 @@
 
 # Standard JPackage naming and versioning defines.
 %global origin          openjdk
-%global updatever       31
+%global updatever       45
 %global buildver        b13
-%global aarch64_updatever 40
-%global aarch64_buildver b12
-%global aarch64_changesetid aarch64-hs3135441ed942
-# priority must be 6 digits in total
+%global aarch64_updatever 45
+%global aarch64_buildver b13
+%global aarch64_changesetid aarch64-jdk8u45-b13
+# priority must be 7 digits in total
 %global priority        00000%{updatever}
 %global javaver         1.8.0
 
@@ -126,7 +126,7 @@
 
 Name:    java-%{javaver}-%{origin}
 Version: %{javaver}.%{updatever}
-Release: 7.%{buildver}%{?dist}
+Release: 30.%{buildver}%{?dist}
 # java-1.5.0-ibm from jpackage.org set Epoch to 1 for unknown reasons,
 # and this change was brought into RHEL-4.  java-1.5.0-ibm packages
 # also included the epoch in their virtual provides.  This created a
@@ -147,7 +147,7 @@ URL:      http://openjdk.java.net/
 # Source from upstrem OpenJDK8 project. To regenerate, use
 # ./generate_source_tarball.sh jdk8u jdk8u jdk8u%%{updatever}-%%{buildver}
 # ./generate_source_tarball.sh aarch64-port jdk8 %%{aarch64_hg_tag}
-Source0:  jdk8u-jdk8u%{updatever}-%{buildver}.tar.xz
+Source0:  jdk8u45-jdk8u%{updatever}-%{buildver}.tar.xz
 Source1:  jdk8-jdk8u%{aarch64_updatever}-%{aarch64_buildver}-%{aarch64_changesetid}.tar.xz
 
 # Custom README for -src subpackage
@@ -172,8 +172,7 @@ Source12: %{name}-remove-intree-libraries.sh
 # Ensure we aren't using the limited crypto policy
 Source13: TestCryptoLevel.java
 
-# Print library settings from JDK
-Source14: RH1187252.java
+Source20: repackReproduciblePolycies.sh
 
 # New versions of config files with aarch64 support. This is not upstream yet.
 Source100: config.guess
@@ -193,7 +192,6 @@ Patch5: multiple-pkcs11-library-init.patch
 # Include all sources in src.zip
 Patch7: include-all-srcs.patch
 # Problem discovered with make 4.0
-Patch11: hotspot-build-j-directive.patch
 Patch12: removeSunEcProvider-RH1154143.patch
 
 #
@@ -207,6 +205,7 @@ Patch102: %{name}-size_t.patch
 Patch201: system-libjpeg.patch
 Patch202: system-libpng.patch
 Patch203: system-lcms.patch
+Patch204: zero-interpreter-fix.patch
 
 Patch300: jstack-pr1845.patch
 
@@ -219,12 +218,18 @@ Patch401: fix_ZERO_ARCHDEF_ppc.patch
 # Fixed in upstream 9. See upstream bug:
 # https://bugs.openjdk.java.net/browse/JDK-8067331
 Patch402: atomic_linux_zero.inline.hpp.patch
+# Fixes StackOverflowError on ARM32 bit Zero. See RHBZ#1206656
+Patch403: rhbz1206656_fix_current_stack_pointer.patch
+
+#both upstreamed, will fly away in u60
+Patch501: 1182011_JavaPrintApiDoesNotPrintUmlautCharsWithPostscriptOutputCorrectly.patch
+Patch502: 1182694_javaApplicationMenuMisbehave.patch
 
 # RH1191652; fix name of ppc64le architecture
-Patch500: %{name}-rh1191652-hotspot.patch
-Patch501: %{name}-rh1191652-root.patch
-Patch502: %{name}-rh1191652-jdk.patch
-Patch503: %{name}-rh1191652-hotspot-aarch64.patch
+Patch600: %{name}-rh1191652-hotspot.patch
+Patch601: %{name}-rh1191652-root.patch
+Patch602: %{name}-rh1191652-jdk.patch
+Patch603: %{name}-rh1191652-hotspot-aarch64.patch
 
 Patch9999: enableArm64.patch
 
@@ -280,15 +285,15 @@ OrderWithRequires: %{name}-headless = %{epoch}:%{version}-%{release}
 
 
 # Standard JPackage base provides.
-#Provides: jre-%{javaver}-%{origin} = %{epoch}:%{version}-%{release}
-#Provides: jre-%{origin} = %{epoch}:%{version}-%{release}
-#Provides: jre-%{javaver} = %{epoch}:%{version}-%{release}
-#Provides: java-%{javaver} = %{epoch}:%{version}-%{release}
-#Provides: jre = %{javaver}
-#Provides: java-%{origin} = %{epoch}:%{version}-%{release}
-#Provides: java = %{epoch}:%{javaver}
+Provides: jre-%{javaver}-%{origin} = %{epoch}:%{version}-%{release}
+Provides: jre-%{origin} = %{epoch}:%{version}-%{release}
+Provides: jre-%{javaver} = %{epoch}:%{version}-%{release}
+Provides: java-%{javaver} = %{epoch}:%{version}-%{release}
+Provides: jre = %{javaver}
+Provides: java-%{origin} = %{epoch}:%{version}-%{release}
+Provides: java = %{epoch}:%{javaver}
 # Standard JPackage extensions provides.
-#Provides: java-fonts = %{epoch}:%{version}
+Provides: java-fonts = %{epoch}:%{version}
 
 %description
 The OpenJDK runtime environment.
@@ -309,24 +314,24 @@ Requires(post):   %{_sbindir}/alternatives
 Requires(postun): %{_sbindir}/alternatives
 
 # Standard JPackage base provides.
-#Provides: jre-%{javaver}-%{origin}-headless = %{epoch}:%{version}-%{release}
-#Provides: jre-%{origin}-headless = %{epoch}:%{version}-%{release}
-#Provides: jre-%{javaver}-headless = %{epoch}:%{version}-%{release}
-#Provides: java-%{javaver}-headless = %{epoch}:%{version}-%{release}
-#Provides: jre-headless = %{epoch}:%{javaver}
-#Provides: java-%{origin}-headless = %{epoch}:%{version}-%{release}
-#Provides: java-headless = %{epoch}:%{javaver}
+Provides: jre-%{javaver}-%{origin}-headless = %{epoch}:%{version}-%{release}
+Provides: jre-%{origin}-headless = %{epoch}:%{version}-%{release}
+Provides: jre-%{javaver}-headless = %{epoch}:%{version}-%{release}
+Provides: java-%{javaver}-headless = %{epoch}:%{version}-%{release}
+Provides: jre-headless = %{epoch}:%{javaver}
+Provides: java-%{origin}-headless = %{epoch}:%{version}-%{release}
+Provides: java-headless = %{epoch}:%{javaver}
 # Standard JPackage extensions provides.
-#Provides: jndi = %{epoch}:%{version}
-#Provides: jndi-ldap = %{epoch}:%{version}
-#Provides: jndi-cos = %{epoch}:%{version}
-#Provides: jndi-rmi = %{epoch}:%{version}
-#Provides: jndi-dns = %{epoch}:%{version}
-#Provides: jaas = %{epoch}:%{version}
-#Provides: jsse = %{epoch}:%{version}
-#Provides: jce = %{epoch}:%{version}
-#Provides: jdbc-stdext = 4.1
-#Provides: java-sasl = %{epoch}:%{version}
+Provides: jndi = %{epoch}:%{version}
+Provides: jndi-ldap = %{epoch}:%{version}
+Provides: jndi-cos = %{epoch}:%{version}
+Provides: jndi-rmi = %{epoch}:%{version}
+Provides: jndi-dns = %{epoch}:%{version}
+Provides: jaas = %{epoch}:%{version}
+Provides: jsse = %{epoch}:%{version}
+Provides: jce = %{epoch}:%{version}
+Provides: jdbc-stdext = 4.1
+Provides: java-sasl = %{epoch}:%{version}
 
 %description headless
 The OpenJDK runtime environment without audio and video support.
@@ -351,6 +356,7 @@ Requires(postun): %{_sbindir}/alternatives
 #Provides: java-%{javaver}-devel = %{epoch}:%{version}
 #Provides: java-devel-%{origin} = %{epoch}:%{version}
 #Provides: java-devel = %{epoch}:%{javaver}
+
 
 %description devel
 The OpenJDK development tools.
@@ -387,8 +393,8 @@ Requires(post):   %{_sbindir}/alternatives
 Requires(postun): %{_sbindir}/alternatives
 
 # Standard JPackage javadoc provides.
-#Provides: java-javadoc = %{epoch}:%{version}-%{release}
-#Provides: java-%{javaver}-javadoc = %{epoch}:%{version}-%{release}
+Provides: java-javadoc = %{epoch}:%{version}-%{release}
+Provides: java-%{javaver}-javadoc = %{epoch}:%{version}-%{release}
 
 %description javadoc
 The OpenJDK API documentation.
@@ -412,6 +418,12 @@ need to.
 
 %prep
 %setup -q -c -n %{uniquesuffix} -T -a 0
+# https://bugzilla.redhat.com/show_bug.cgi?id=1189084
+prioritylength=`expr length %{priority}`
+if [ $prioritylength -ne 7 ] ; then
+ echo "priority must be 7 digits in total, violated"
+ exit 14
+fi
 ln -s jdk8 openjdk
 %ifarch %{aarch64}
 pushd jdk8
@@ -439,13 +451,15 @@ sh %{SOURCE12}
 %patch201
 %patch202
 %patch203
+%ifnarch %{aarch64}
+%patch204
+%endif
 
 %patch1
 %patch3
 %patch4
 %patch5
 %patch7
-%patch11
 %patch12
 
 # s390 build fixes
@@ -459,16 +473,17 @@ sh %{SOURCE12}
 %patch400
 %patch401
 %patch402
+%patch403
 
 # HotSpot ppc64le patch is different depending
 # on whether we are using 2.5 or 2.6 HotSpot.
 %ifarch %{aarch64}
-%patch503
+%patch603
 %else
-%patch500
+%patch600
 %endif
-%patch501
-%patch502
+%patch601
+%patch602
 
 # Extract systemtap tapsets
 %if %{with_systemtap}
@@ -476,6 +491,9 @@ sh %{SOURCE12}
 tar xzf %{SOURCE8}
 
 %patch300
+
+%patch501
+%patch502
 
 for file in tapset/*.in; do
 
@@ -491,7 +509,7 @@ for file in tapset/*.in; do
     sed -i -e s:@INSTALL_ARCH_DIR@:%{archinstall}:g $OUTPUT_FILE
 
 done
-
+# systemtap tapsets ends
 %endif
 
 # Prepare desktop files
@@ -570,6 +588,7 @@ cat hotspot-spec.gmk
 
 make \
     DEBUG_BINARIES=true \
+    JAVAC_FLAGS=-g \
     STRIP_POLICY=no_strip \
     POST_STRIP_CMD="" \
     LOG=trace \
@@ -600,10 +619,6 @@ echo "sun.zoneinfo.dir=/usr/share/javazi" >> $JAVA_HOME/jre/lib/tz.properties
 # Check unlimited policy has been used
 $JAVA_HOME/bin/javac -d . %{SOURCE13}
 $JAVA_HOME/bin/java TestCryptoLevel
-
-# Print library paths from JDK
-$JAVA_HOME/bin/javac -d . %{SOURCE14}
-$JAVA_HOME/bin/java RH1187252
 
 # Check debug symbols are present and can identify code
 SERVER_JVM="$JAVA_HOME/jre/lib/%{archinstall}/server/libjvm.so"
@@ -821,6 +836,8 @@ find $RPM_BUILD_ROOT%{_jvmdir}/%{sdkdir}/demo \
     echo "assistive_technologies=org.GNOME.Accessibility.AtkWrapper" >> accessibility.properties
     echo "" >> accessibility.properties
   popd
+
+bash %{SOURCE20} $RPM_BUILD_ROOT/%{_jvmdir}/%{jredir $suffix} %{javaver}
 
 %pretrans headless -p <lua>
 -- see https://bugzilla.redhat.com/show_bug.cgi?id=1038092 for whole issue 
@@ -1361,6 +1378,30 @@ exit 0
 %{_jvmdir}/%{jredir}/lib/accessibility.properties
 
 %changelog
+* Fri Apr 10 2015 Jiri Vanek <jvanek@redhat.com> - 1:1.8.0.45-30.b13
+- repacked sources
+- Resolves: RHBZ#1209076
+
+* Wed Apr 08 2015 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.45-7.b13
+- Re-add %%{name} prefix to patches to avoid conflicts with OpenJDK 7 versions.
+- Remove ppc64le test case now fix has been verified.
+- Resolves: rhbz#1194378
+
+* Tue Apr 07 2015 Jiri Vanek <jvanek@redhat.com> - 1:1.8.0.45-27.b13
+- updated to security u45
+- minor sync with 7.2
+ - generate_source_tarball.sh
+ - adapted java-1.8.0-openjdk-s390-java-opts.patch and java-1.8.0-openjdk-size_t.patch
+ - reworked (synced) zero patches (removed 103,11 added 204, 400-403)
+ - family of 5XX patches renamed to 6XX
+ - added upstreamed patch 501 and 505
+ - included removeSunEcProvider-RH1154143.patch
+- returned java (jre only) provides
+- repacked policies (source20)
+- removed duplicated NVR provides
+- added automated test for priority (length7)
+- Resolves: RHBZ#1209076
+
 * Wed Mar 18 2015 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.31-7.b13
 - Set archinstall to ppc64le on that platform.
 - Resolves: rhbz#1194378
