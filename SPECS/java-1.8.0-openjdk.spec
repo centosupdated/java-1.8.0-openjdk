@@ -67,7 +67,7 @@
 %global debugbuild release
 %endif
 
-%global buildoutputdir jdk8/build/jdk8.build
+%global buildoutputdir openjdk/build/jdk8.build
 
 %ifarch %{jit_arches}
 %global with_systemtap 1
@@ -84,11 +84,11 @@
 
 # Standard JPackage naming and versioning defines.
 %global origin          openjdk
-%global updatever       45
-%global buildver        b13
-%global aarch64_updatever 45
-%global aarch64_buildver b13
-%global aarch64_changesetid aarch64-jdk8u45-b13
+%global updatever       51
+%global buildver        b16
+%global aarch64_updatever 51
+%global aarch64_buildver b16
+%global aarch64_changesetid aarch64-jdk8u51-b16
 # priority must be 7 digits in total
 %global priority        00000%{updatever}
 %global javaver         1.8.0
@@ -126,7 +126,7 @@
 
 Name:    java-%{javaver}-%{origin}
 Version: %{javaver}.%{updatever}
-Release: 30.%{buildver}%{?dist}
+Release: 1.%{buildver}%{?dist}
 # java-1.5.0-ibm from jpackage.org set Epoch to 1 for unknown reasons,
 # and this change was brought into RHEL-4.  java-1.5.0-ibm packages
 # also included the epoch in their virtual provides.  This created a
@@ -147,8 +147,8 @@ URL:      http://openjdk.java.net/
 # Source from upstrem OpenJDK8 project. To regenerate, use
 # ./generate_source_tarball.sh jdk8u jdk8u jdk8u%%{updatever}-%%{buildver}
 # ./generate_source_tarball.sh aarch64-port jdk8 %%{aarch64_hg_tag}
-Source0:  jdk8u45-jdk8u%{updatever}-%{buildver}.tar.xz
-Source1:  jdk8-jdk8u%{aarch64_updatever}-%{aarch64_buildver}-%{aarch64_changesetid}.tar.xz
+Source0:  jdk8u-jdk8u%{updatever}-%{buildver}.tar.xz
+Source1:  jdk8u-%{aarch64_changesetid}.tar.xz
 
 # Custom README for -src subpackage
 Source2:  README.src
@@ -224,6 +224,25 @@ Patch403: rhbz1206656_fix_current_stack_pointer.patch
 #both upstreamed, will fly away in u60
 Patch501: 1182011_JavaPrintApiDoesNotPrintUmlautCharsWithPostscriptOutputCorrectly.patch
 Patch502: 1182694_javaApplicationMenuMisbehave.patch
+
+# S8087156, PR2444: SetupNativeCompilation ignores CFLAGS_release for cpp files (in 8u60)
+Patch503: pr2444.patch
+# PR2095, RH1163501: 2048-bit DH upper bound too small for Fedora infrastructure (sync with IcedTea 2.x)
+Patch504: rh1163501.patch
+# 6584008, PR2192, RH1173326: jvmtiStringPrimitiveCallback should not be invoked when string value is null (in 8u60)
+Patch505: rh1173326.patch
+# S8074761, PR2471: Empty optional parameters of LDAP query are not interpreted as empty (in 8u60)
+Patch506: rh1194226.patch
+# S8078482, PR2398, RH1201393: ppc: pass thread to throw_AbstractMethodError (in 8u60)
+Patch507: rh1201393.patch
+# S6991580, PR2403, RH1210739: IPv6 Nameservers in resolv.conf throws NumberFormatException (in 8u60)
+Patch508: rh1210739.patch
+# S8078654, PR2332, RH1212268: CloseTTFontFileFunc callback should be removed (in 8u60)
+Patch509: rh1212268.patch
+# S8078490, PR2431, RH1213280: Missed submissions in ForkJoinPool
+Patch510: rh1213280.patch
+# S4890063, PR2304, RH1214835: HPROF: default text truncated when using doe=n option (upstreaming post-CPU 2015/07)
+Patch511: rh1214835.patch
 
 # RH1191652; fix name of ppc64le architecture
 Patch600: %{name}-rh1191652-hotspot.patch
@@ -424,9 +443,11 @@ if [ $prioritylength -ne 7 ] ; then
  echo "priority must be 7 digits in total, violated"
  exit 14
 fi
-ln -s jdk8 openjdk
+# For old patches
+ln -s openjdk jdk8
+# Swap HotSpot for AArch64 port
 %ifarch %{aarch64}
-pushd jdk8
+pushd openjdk
 rm -r hotspot
 tar xf %{SOURCE1}
 popd
@@ -437,8 +458,8 @@ cp %{SOURCE2} .
 #
 # the configure macro will do this too, but it also passes a few flags not
 # supported by openjdk configure script
-cp %{SOURCE100} jdk8/common/autoconf/build-aux/
-cp %{SOURCE101} jdk8/common/autoconf/build-aux/
+cp %{SOURCE100} openjdk/common/autoconf/build-aux/
+cp %{SOURCE101} openjdk/common/autoconf/build-aux/
 
 # OpenJDK patches
 
@@ -494,6 +515,15 @@ tar xzf %{SOURCE8}
 
 %patch501
 %patch502
+%patch503
+%patch504
+%patch505
+%patch506
+%patch507
+%patch508
+%patch509
+%patch510
+%patch511
 
 for file in tapset/*.in; do
 
@@ -543,7 +573,7 @@ EXTRA_CFLAGS="$EXTRA_CFLAGS -fno-strict-aliasing"
 %endif
 export EXTRA_CFLAGS
 
-(cd jdk8/common/autoconf
+(cd openjdk/common/autoconf
  bash ./autogen.sh
 )
 
@@ -744,7 +774,7 @@ cp -a %{buildoutputdir}/docs $RPM_BUILD_ROOT%{_javadocdir}/%{uniquejavadocdir}
 # Install icons and menu entries.
 for s in 16 24 32 48 ; do
   install -D -p -m 644 \
-    jdk8/jdk/src/solaris/classes/sun/awt/X11/java-icon${s}.png \
+    openjdk/jdk/src/solaris/classes/sun/awt/X11/java-icon${s}.png \
     $RPM_BUILD_ROOT%{_datadir}/icons/hicolor/${s}x${s}/apps/java-%{javaver}.png
 done
 
@@ -1022,13 +1052,14 @@ exit 0
 # The pretrans lua scriptlet prevents an unmodified java.security
 # from being replaced via an update. It gets created as
 # java.security.rpmnew instead. This invalidates the patch of
-# JDK-8061210 of the January 2015 CPU. We fix this via a
-# post scriptlet which runs on updates.
+# JDK-8061210 of the January 2015 CPU or JDk-8043201 of the
+# July 2015 CPU. We fix this via a post scriptlet which runs on updates.
 if [ "$1" -gt 1 ]; then
   javasecurity="%{_jvmdir}/%{uniquesuffix}/jre/lib/security/java.security"
   sum=$(md5sum "${javasecurity}" | cut -d' ' -f1)
   # This is the md5sum of an unmodified java.security file
-  if [ "${sum}" = '1690ac33955594f71dc952c9e83fd396' ]; then
+  if [ "${sum}" = '1690ac33955594f71dc952c9e83fd396' -o \
+       "${sum}" = 'd17958676bdb9f9d941c8a59655311fb' ]; then
     if [ -f "${javasecurity}.rpmnew" ]; then
       mv -f "${javasecurity}.rpmnew" "${javasecurity}"
     fi
@@ -1378,6 +1409,19 @@ exit 0
 %{_jvmdir}/%{jredir}/lib/accessibility.properties
 
 %changelog
+* Thu Jul 02 2015 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.51-1.b16
+- Add md5sum for January 2015 java.security update so it gets updated this time.
+- Resolves: rhbz#1235162
+
+* Thu Jul 02 2015 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.51-0.b16
+- July 2015 security update to u51b16.
+- Add script for generating OpenJDK tarballs from a local Mercurial tree.
+- Add %%{name} prefix to patches to avoid conflicts with OpenJDK 7 versions.
+- Add patches for RH issues fixed in IcedTea 2.x and/or the upcoming u60.
+- Use 'openjdk' as directory prefix to allow patch interchange with IcedTea.
+- Re-generate EC disablement patch following CPU DH changes.
+- Resolves: rhbz#1235162
+
 * Fri Apr 10 2015 Jiri Vanek <jvanek@redhat.com> - 1:1.8.0.45-30.b13
 - repacked sources
 - Resolves: RHBZ#1209076
