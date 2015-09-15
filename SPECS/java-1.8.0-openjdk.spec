@@ -84,11 +84,11 @@
 
 # Standard JPackage naming and versioning defines.
 %global origin          openjdk
-%global updatever       51
-%global buildver        b16
-%global aarch64_updatever 51
-%global aarch64_buildver b16
-%global aarch64_changesetid aarch64-jdk8u51-b16
+%global updatever       60
+%global buildver        b27
+%global aarch64_updatever 60
+%global aarch64_buildver b24.2
+%global aarch64_changesetid aarch64-jdk8u%{aarch64_updatever}-%{aarch64_buildver}
 # priority must be 7 digits in total
 %global priority        00000%{updatever}
 %global javaver         1.8.0
@@ -126,7 +126,7 @@
 
 Name:    java-%{javaver}-%{origin}
 Version: %{javaver}.%{updatever}
-Release: 1.%{buildver}%{?dist}
+Release: 2.%{buildver}%{?dist}
 # java-1.5.0-ibm from jpackage.org set Epoch to 1 for unknown reasons,
 # and this change was brought into RHEL-4.  java-1.5.0-ibm packages
 # also included the epoch in their virtual provides.  This created a
@@ -147,8 +147,8 @@ URL:      http://openjdk.java.net/
 # Source from upstrem OpenJDK8 project. To regenerate, use
 # ./generate_source_tarball.sh jdk8u jdk8u jdk8u%%{updatever}-%%{buildver}
 # ./generate_source_tarball.sh aarch64-port jdk8 %%{aarch64_hg_tag}
-Source0:  jdk8u-jdk8u%{updatever}-%{buildver}.tar.xz
-Source1:  jdk8u-%{aarch64_changesetid}.tar.xz
+Source0:  jdk8u60-jdk8u%{updatever}-%{buildver}.tar.xz
+Source1:  jdk8-%{aarch64_changesetid}.tar.xz
 
 # Custom README for -src subpackage
 Source2:  README.src
@@ -193,10 +193,12 @@ Patch5: multiple-pkcs11-library-init.patch
 Patch7: include-all-srcs.patch
 # Problem discovered with make 4.0
 Patch12: removeSunEcProvider-RH1154143.patch
+Patch13: libjpeg-turbo-1.4-compat.patch
 
 #
 # OpenJDK specific patches
 #
+
 # JVM heap size changes for s390 (thanks to aph)
 Patch100: %{name}-s390-java-opts.patch
 # Type fixing for s390
@@ -205,42 +207,14 @@ Patch102: %{name}-size_t.patch
 Patch201: system-libjpeg.patch
 Patch202: system-libpng.patch
 Patch203: system-lcms.patch
-Patch204: zero-interpreter-fix.patch
 
 Patch300: jstack-pr1845.patch
 
-# Fixed in upstream 9. See upstream bug:
-# https://bugs.openjdk.java.net/browse/JDK-8064815
-Patch400: ppc_stack_overflow_fix.patch 
-# Fixed in upstream 9. See upstream bug:
-# https://bugs.openjdk.java.net/browse/JDK-8067330
-Patch401: fix_ZERO_ARCHDEF_ppc.patch
-# Fixed in upstream 9. See upstream bug:
-# https://bugs.openjdk.java.net/browse/JDK-8067331
-Patch402: atomic_linux_zero.inline.hpp.patch
 # Fixes StackOverflowError on ARM32 bit Zero. See RHBZ#1206656
 Patch403: rhbz1206656_fix_current_stack_pointer.patch
 
-#both upstreamed, will fly away in u60
-Patch501: 1182011_JavaPrintApiDoesNotPrintUmlautCharsWithPostscriptOutputCorrectly.patch
-Patch502: 1182694_javaApplicationMenuMisbehave.patch
-
-# S8087156, PR2444: SetupNativeCompilation ignores CFLAGS_release for cpp files (in 8u60)
-Patch503: pr2444.patch
 # PR2095, RH1163501: 2048-bit DH upper bound too small for Fedora infrastructure (sync with IcedTea 2.x)
 Patch504: rh1163501.patch
-# 6584008, PR2192, RH1173326: jvmtiStringPrimitiveCallback should not be invoked when string value is null (in 8u60)
-Patch505: rh1173326.patch
-# S8074761, PR2471: Empty optional parameters of LDAP query are not interpreted as empty (in 8u60)
-Patch506: rh1194226.patch
-# S8078482, PR2398, RH1201393: ppc: pass thread to throw_AbstractMethodError (in 8u60)
-Patch507: rh1201393.patch
-# S6991580, PR2403, RH1210739: IPv6 Nameservers in resolv.conf throws NumberFormatException (in 8u60)
-Patch508: rh1210739.patch
-# S8078654, PR2332, RH1212268: CloseTTFontFileFunc callback should be removed (in 8u60)
-Patch509: rh1212268.patch
-# S8078490, PR2431, RH1213280: Missed submissions in ForkJoinPool
-Patch510: rh1213280.patch
 # S4890063, PR2304, RH1214835: HPROF: default text truncated when using doe=n option (upstreaming post-CPU 2015/07)
 Patch511: rh1214835.patch
 
@@ -444,14 +418,17 @@ if [ $prioritylength -ne 7 ] ; then
  exit 14
 fi
 # For old patches
-ln -s openjdk jdk8
 # Swap HotSpot for AArch64 port
 %ifarch %{aarch64}
-pushd openjdk
-rm -r hotspot
+#pushd openjdk
+#rm -r hotspot
+# tmp - containing whole aarch64 forest
+rm -r openjdk
 tar xf %{SOURCE1}
-popd
+#popd
 %endif
+ln -s openjdk jdk8
+
 cp %{SOURCE2} .
 
 # replace outdated configure guess script
@@ -466,14 +443,17 @@ cp %{SOURCE101} openjdk/common/autoconf/build-aux/
 # Remove libraries that are linked
 sh %{SOURCE12}
 
+#pure aarch64 forest does not have them
+%ifnarch %{aarch64}
 # Add AArch64 support to configure & JDK build
 %patch9999
+%endif
 
 %patch201
 %patch202
 %patch203
+
 %ifnarch %{aarch64}
-%patch204
 %endif
 
 %patch1
@@ -482,6 +462,7 @@ sh %{SOURCE12}
 %patch5
 %patch7
 %patch12
+%patch13
 
 # s390 build fixes
 %ifarch s390
@@ -490,10 +471,6 @@ sh %{SOURCE12}
 %endif
 
 # Zero PPC fixes.
-#  TODO: propose them upstream
-%patch400
-%patch401
-%patch402
 %patch403
 
 # HotSpot ppc64le patch is different depending
@@ -503,27 +480,20 @@ sh %{SOURCE12}
 %else
 %patch600
 %endif
+
+#pure aarch64 forest does not have them
+%ifnarch %{aarch64}
 %patch601
 %patch602
+%endif
+
+%patch504
+%patch511
 
 # Extract systemtap tapsets
 %if %{with_systemtap}
-
 tar xzf %{SOURCE8}
-
 %patch300
-
-%patch501
-%patch502
-%patch503
-%patch504
-%patch505
-%patch506
-%patch507
-%patch508
-%patch509
-%patch510
-%patch511
 
 for file in tapset/*.in; do
 
@@ -584,9 +554,6 @@ pushd %{buildoutputdir}
 bash ../../configure \
 %ifnarch %{jit_arches}
     --with-jvm-variants=zero \
-%endif
-%ifarch %{ppc64le}
-    --with-jvm-interpreter=cpp \
 %endif
     --disable-zip-debug-info \
     --with-milestone="fcs" \
@@ -1039,7 +1006,6 @@ for i,file in pairs(caredFiles) do
   end
 end
 
-
 %post 
 update-desktop-database %{_datadir}/applications &> /dev/null || :
 /bin/touch --no-create %{_datadir}/icons/hicolor &>/dev/null || :
@@ -1059,6 +1025,7 @@ if [ "$1" -gt 1 ]; then
   sum=$(md5sum "${javasecurity}" | cut -d' ' -f1)
   # This is the md5sum of an unmodified java.security file
   if [ "${sum}" = '1690ac33955594f71dc952c9e83fd396' -o \
+       "${sum}" = 'b138695d0c0ea947e64a21a627d973ba' -o \
        "${sum}" = 'd17958676bdb9f9d941c8a59655311fb' ]; then
     if [ -f "${javasecurity}.rpmnew" ]; then
       mv -f "${javasecurity}.rpmnew" "${javasecurity}"
@@ -1409,6 +1376,14 @@ exit 0
 %{_jvmdir}/%{jredir}/lib/accessibility.properties
 
 %changelog
+* Tue Sep 08 2015 Jiri Vanek <jvanek@redhat.com> - 1:1.8.0.60-1.b27
+- removed double slash forgotten when sciplet mved out of macro
+- Resolves: rhbz#1260077
+
+* Fri Sep 04 2015 Jiri Vanek <jvanek@redhat.com> - 1:1.8.0.60-1.b27
+- updated to u60
+- Resolves: rhbz#1260077
+
 * Thu Jul 02 2015 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.51-1.b16
 - Add md5sum for January 2015 java.security update so it gets updated this time.
 - Resolves: rhbz#1235162
