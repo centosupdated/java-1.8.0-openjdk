@@ -75,6 +75,13 @@
 %global with_systemtap 0
 %endif
 
+# AArch64 currently uses a different OpenJDK source tarball
+%ifarch %{aarch64}
+%global openjdk_sourceid 1
+%else
+%global openjdk_sourceid 0
+%endif
+
 # Convert an absolute path to a relative path.  Each symbolic link is
 # specified relative to the directory in which it is installed so that
 # it will resolve properly within chrooted installations.
@@ -84,10 +91,10 @@
 
 # Standard JPackage naming and versioning defines.
 %global origin          openjdk
-%global updatever       60
-%global buildver        b27
-%global aarch64_updatever 60
-%global aarch64_buildver b24.2
+%global updatever       65
+%global buildver        b17
+%global aarch64_updatever 65
+%global aarch64_buildver b17
 %global aarch64_changesetid aarch64-jdk8u%{aarch64_updatever}-%{aarch64_buildver}
 # priority must be 7 digits in total
 %global priority        00000%{updatever}
@@ -144,11 +151,11 @@ Group:   Development/Languages
 License:  ASL 1.1 and ASL 2.0 and GPL+ and GPLv2 and GPLv2 with exceptions and LGPL+ and LGPLv2 and MPLv1.0 and MPLv1.1 and Public Domain and W3C
 URL:      http://openjdk.java.net/
 
-# Source from upstrem OpenJDK8 project. To regenerate, use
-# ./generate_source_tarball.sh jdk8u jdk8u jdk8u%%{updatever}-%%{buildver}
-# ./generate_source_tarball.sh aarch64-port jdk8 %%{aarch64_hg_tag}
-Source0:  jdk8u60-jdk8u%{updatever}-%{buildver}.tar.xz
-Source1:  jdk8-%{aarch64_changesetid}.tar.xz
+# Sources from internal security patched trees.
+# ./generate_local_tarball.sh <path to 8u65 sources> jdk8u%%{updatever}-%%{buildver}
+# ./generate_local_tarball.sh <path to aarch64-port 8u65 sources> %%{aarch64_changesetid}
+Source0:  jdk8u-jdk8u%{updatever}-%{buildver}.tar.xz
+Source1:  jdk8u-%{aarch64_changesetid}.tar.xz
 
 # Custom README for -src subpackage
 Source2:  README.src
@@ -410,23 +417,13 @@ need to.
 
 
 %prep
-%setup -q -c -n %{uniquesuffix} -T -a 0
+%setup -q -c -n %{uniquesuffix} -T -a %{openjdk_sourceid}
 # https://bugzilla.redhat.com/show_bug.cgi?id=1189084
 prioritylength=`expr length %{priority}`
 if [ $prioritylength -ne 7 ] ; then
  echo "priority must be 7 digits in total, violated"
  exit 14
 fi
-# For old patches
-# Swap HotSpot for AArch64 port
-%ifarch %{aarch64}
-#pushd openjdk
-#rm -r hotspot
-# tmp - containing whole aarch64 forest
-rm -r openjdk
-tar xf %{SOURCE1}
-#popd
-%endif
 ln -s openjdk jdk8
 
 cp %{SOURCE2} .
@@ -569,7 +566,7 @@ bash ../../configure \
     --with-libjpeg=system \
     --with-giflib=system \
     --with-libpng=system \
-    --with-lcms=system \
+    --with-lcms=bundled \
     --with-stdc++lib=dynamic \
     --with-extra-cxxflags="$EXTRA_CPP_FLAGS" \
     --with-extra-cflags="$EXTRA_CFLAGS" \
@@ -638,11 +635,9 @@ jar -tf $JAVA_HOME/src.zip | grep Unsafe
 rm -rf $RPM_BUILD_ROOT
 STRIP_KEEP_SYMTAB=libjvm*
 
-# Install symlink to default soundfont
-install -d -m 755 $RPM_BUILD_ROOT%{_jvmdir}/%{jredir}/lib/audio
-pushd $RPM_BUILD_ROOT%{_jvmdir}/%{jredir}/lib/audio
-ln -s %{_datadir}/soundfonts/default.sf2
-popd
+# there used to be and link to soundfont
+# will be replaced by fix of http://mail.openjdk.java.net/pipermail/sound-dev/2015-October/000352.html
+# once done, and have to go to fedora first. Removed from rhel7 for now
 
 pushd %{buildoutputdir}/images/j2sdk-image
 
@@ -1026,7 +1021,9 @@ if [ "$1" -gt 1 ]; then
   # This is the md5sum of an unmodified java.security file
   if [ "${sum}" = '1690ac33955594f71dc952c9e83fd396' -o \
        "${sum}" = 'b138695d0c0ea947e64a21a627d973ba' -o \
-       "${sum}" = 'd17958676bdb9f9d941c8a59655311fb' ]; then
+       "${sum}" = 'd17958676bdb9f9d941c8a59655311fb' -o \
+       "${sum}" = '5463aef7dbf0bbcfe79e0336a7f92701' -o \
+       "${sum}" = '400cc64d4dd31f36dc0cc2c701d603db' ]; then
     if [ -f "${javasecurity}.rpmnew" ]; then
       mv -f "${javasecurity}.rpmnew" "${javasecurity}"
     fi
@@ -1292,7 +1289,8 @@ exit 0
 %{_mandir}/man1/tnameserv-%{uniquesuffix}.1*
 %{_mandir}/man1/unpack200-%{uniquesuffix}.1*
 %config(noreplace) %{_jvmdir}/%{jredir}/lib/security/nss.cfg
-%{_jvmdir}/%{jredir}/lib/audio/
+# removed %%{_jvmdir}/%%{jredir}/lib/audio/
+# see soundfont in %%install
 %ifarch %{jit_arches}
 %ifnarch %{ppc64}
 %attr(664, root, root) %ghost %{_jvmdir}/%{jredir}/lib/%{archinstall}/server/classes.jsa
@@ -1376,7 +1374,27 @@ exit 0
 %{_jvmdir}/%{jredir}/lib/accessibility.properties
 
 %changelog
-* Tue Sep 08 2015 Jiri Vanek <jvanek@redhat.com> - 1:1.8.0.60-1.b27
+* Mon Oct 19 2015 Jiri Vanek <jvanek@redhat.com> - 1:1.8.0.65-2.b17
+- fixd dual \\ to single \
+- Resolves: rhbz#1257656
+
+* Fri Oct 16 2015 Jiri Vanek <jvanek@redhat.com> - 1:1.8.0.65-1.b17
+- moved to bundled lcms
+- Resolves: rhbz#1257656
+
+* Thu Oct 15 2015 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.65-0.b17
+- October 2015 security update to u65b17.
+- Add script for generating OpenJDK tarballs from a local Mercurial tree.
+- Update RH1191652 patch to build against current AArch64 tree.
+- Use appropriate source ID to avoid unpacking both tarballs on AArch64.
+- Add MD5 checksums for java.security from 8u51 and 8u60 RPMs.
+- Resolves: rhbz#1257656
+
+* Wed Oct 14 2015 Jiri Vanek <jvanek@redhat.com> - 1:1.8.0.60-3.b27
+- removed link to soundfont. Unused in rhel7 and will be fixed upstream
+- Resolves: rhbz#1257653
+
+* Tue Sep 08 2015 Jiri Vanek <jvanek@redhat.com> - 1:1.8.0.60-2.b27
 - removed double slash forgotten when sciplet mved out of macro
 - Resolves: rhbz#1260077
 
