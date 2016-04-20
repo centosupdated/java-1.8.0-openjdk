@@ -39,7 +39,11 @@
 # is expected in one single case at the end of build
 %global rev_build_loop  %{build_loop2} %{build_loop1}
 
+%ifarch %{jit_arches}
+%global bootstrap_build 1
+%else
 %global bootstrap_build 0
+%endif
 
 %if %{bootstrap_build}
 %global targets bootcycle-images docs
@@ -143,7 +147,7 @@
 # note, following three variables are sedded from update_sources if used correctly. Hardcode them rather there.
 %global project         aarch64-port
 %global repo            jdk8u
-%global revision        aarch64-jdk8u77-b03
+%global revision        aarch64-jdk8u91-b14
 # eg # jdk8u60-b27 -> jdk8u60 or # aarch64-jdk8u60-b27 -> aarch64-jdk8u60  (dont forget spec escape % by %%)
 %global whole_update    %(VERSION=%{revision}; echo ${VERSION%%-*})
 # eg  jdk8u60 -> 60 or aarch64-jdk8u60 -> 60
@@ -731,7 +735,7 @@ URL:      http://openjdk.java.net/
 
 # aarch64-port now contains integration forest of both aarch64 and normal jdk
 # Source from upstream OpenJDK8 project. To regenerate, use
-# VERSION=aarch64-jdk8u77-b03 FILE_NAME_ROOT=aarch64-port-jdk8u-${VERSION}
+# VERSION=aarch64-jdk8u91-b14 FILE_NAME_ROOT=aarch64-port-jdk8u-${VERSION}
 # REPO_ROOT=<path to checked-out repository> generate_source_tarball.sh
 # where the source is obtained from http://hg.openjdk.java.net/%%{project}/%%{repo}
 Source0: %{project}-%{repo}-%{revision}.tar.xz
@@ -806,6 +810,12 @@ Patch203: system-lcms.patch
 Patch502: pr2462.patch
 # S8140620, PR2769: Find and load default.sf2 as the default soundbank on Linux
 Patch605: soundFontPatch.patch
+# S8132051: Better byte behaviour for Zero
+Patch606: 8132051-zero.patch
+
+# Patches which need adding to aarch64/8u
+# S8132051: Better byte behaviour for AArch64
+Patch701: 8132051-aarch64.patch
 
 # Patches upstream and appearing in 8u76
 # Fixes StackOverflowError on ARM32 bit Zero. See RHBZ#1206656
@@ -1083,8 +1093,13 @@ sh %{SOURCE12}
 %patch102
 %patch103
 
-# Zero PPC fixes.
+# Zero fixes.
 %patch403
+%patch505
+%patch606
+
+# AArch64 fixes
+%patch701
 
 %patch603
 %patch601
@@ -1093,7 +1108,6 @@ sh %{SOURCE12}
 
 %patch502
 %patch504
-%patch505
 %patch511
 %patch512
 
@@ -1787,6 +1801,39 @@ end
 %endif
 
 %changelog
+* Tue Apr 12 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.91-0.b14
+- Add additional fix to Zero patch to properly handle result on 64-bit big-endian
+- Resolves: rhbz#1325422
+
+* Tue Apr 12 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.91-0.b14
+- Revert settings to production defaults so we can at least get a build.
+- Resolves: rhbz#1325422
+
+* Tue Apr 12 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.91-0.b14
+- Switch to a slowdebug build to try and unearth remaining issue on s390x.
+- Resolves: rhbz#1325422
+
+* Mon Apr 11 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.91-0.b14
+- Add missing comma in 8132051 patch.
+- Resolves: rhbz#1325422
+
+* Mon Apr 11 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.91-0.b14
+- Add 8132051 port to Zero.
+- Turn on bootstrap build for all to ensure we are now good to go.
+- Resolves: rhbz#1325422
+
+* Mon Apr 11 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.91-0.b14
+- Add 8132051 port to AArch64.
+- Resolves: rhbz#1325422
+
+* Mon Apr 11 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.91-0.b14
+- Enable a full bootstrap on JIT archs. Full build held back by Zero archs anyway.
+- Resolves: rhbz#1325422
+
+* Sun Apr 10 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.91-0.b14
+- Update to u91b14.
+- Resolves: rhbz#1325422
+
 * Wed Mar 23 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.77-0.b03
 - Remove what remains of the SunEC sources in the remove-intree-libraries script.
 - Resolves: rhbz#1320664
