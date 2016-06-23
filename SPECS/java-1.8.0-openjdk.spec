@@ -715,7 +715,7 @@ OrderWithRequires: %{name}-headless%1 = %{epoch}:%{version}-%{release}
 
 Name:    java-%{javaver}-%{origin}
 Version: %{javaver}.%{updatever}
-Release: 0.%{buildver}%{?dist}
+Release: 1.%{buildver}%{?dist}
 # java-1.5.0-ibm from jpackage.org set Epoch to 1 for unknown reasons,
 # and this change was brought into RHEL-4.  java-1.5.0-ibm packages
 # also included the epoch in their virtual provides.  This created a
@@ -785,6 +785,8 @@ Patch504: rh1163501.patch
 Patch511: rh1214835.patch
 # Turn off strict overflow on IndicRearrangementProcessor{,2}.cpp following 8140543: Arrange font actions
 Patch512: no_strict_overflow.patch
+# RH1337583, PR2974: PKCS#10 certificate requests now use CRLF line endings rather than system line endings
+Patch523: pr2974-rh1343832.patch
 
 # Arch-specific upstreamable patches
 # PR2415: JVM -Xmx requirement is too high on s390
@@ -1110,6 +1112,7 @@ sh %{SOURCE12}
 %patch504
 %patch511
 %patch512
+%patch523
 
 # Extract systemtap tapsets
 %if %{with_systemtap}
@@ -1801,6 +1804,10 @@ end
 %endif
 
 %changelog
+* Wed Jun 01 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.91-1.b14
+- Add fix for PKCS#10 output regression, adding -systemlineendings option.
+- Resolves: rhbz#1343832
+
 * Tue Apr 12 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.91-0.b14
 - Add additional fix to Zero patch to properly handle result on 64-bit big-endian
 - Resolves: rhbz#1325422
