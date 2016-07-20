@@ -147,7 +147,7 @@
 # note, following three variables are sedded from update_sources if used correctly. Hardcode them rather there.
 %global project         aarch64-port
 %global repo            jdk8u
-%global revision        aarch64-jdk8u91-b14
+%global revision        aarch64-jdk8u101-b13
 # eg # jdk8u60-b27 -> jdk8u60 or # aarch64-jdk8u60-b27 -> aarch64-jdk8u60  (dont forget spec escape % by %%)
 %global whole_update    %(VERSION=%{revision}; echo ${VERSION%%-*})
 # eg  jdk8u60 -> 60 or aarch64-jdk8u60 -> 60
@@ -155,7 +155,7 @@
 # eg jdk8u60-b27 -> b27
 %global buildver        %(VERSION=%{revision}; echo ${VERSION##*-})
 # priority must be 7 digits in total. The expression is workarounding tip
-%global priority        %(TIP=18000%{updatever};  echo ${TIP/tip/99})
+%global priority        %(TIP=1800%{updatever};  echo ${TIP/tip/999})
 
 %global javaver         1.8.0
 
@@ -715,7 +715,7 @@ OrderWithRequires: %{name}-headless%1 = %{epoch}:%{version}-%{release}
 
 Name:    java-%{javaver}-%{origin}
 Version: %{javaver}.%{updatever}
-Release: 1.%{buildver}%{?dist}
+Release: 3.%{buildver}%{?dist}
 # java-1.5.0-ibm from jpackage.org set Epoch to 1 for unknown reasons,
 # and this change was brought into RHEL-4.  java-1.5.0-ibm packages
 # also included the epoch in their virtual provides.  This created a
@@ -735,7 +735,7 @@ URL:      http://openjdk.java.net/
 
 # aarch64-port now contains integration forest of both aarch64 and normal jdk
 # Source from upstream OpenJDK8 project. To regenerate, use
-# VERSION=aarch64-jdk8u91-b14 FILE_NAME_ROOT=aarch64-port-jdk8u-${VERSION}
+# VERSION=aarch64-jdk8u101-b13 FILE_NAME_ROOT=aarch64-port-jdk8u-${VERSION}
 # REPO_ROOT=<path to checked-out repository> generate_source_tarball.sh
 # where the source is obtained from http://hg.openjdk.java.net/%%{project}/%%{repo}
 Source0: %{project}-%{repo}-%{revision}.tar.xz
@@ -812,19 +812,26 @@ Patch203: system-lcms.patch
 Patch502: pr2462.patch
 # S8140620, PR2769: Find and load default.sf2 as the default soundbank on Linux
 Patch605: soundFontPatch.patch
-# S8132051: Better byte behaviour for Zero
-Patch606: 8132051-zero.patch
+# S8158260, PR2991, RH1341258: JVM on PPC64 LE crashes due to an illegal instruction in JITed code
+Patch524: 8158260-pr2991-rh1341258.patch
+# S6260348, PR3066: GTK+ L&F JTextComponent not respecting desktop caret blink rate
+Patch526: 6260348-pr3066.patch
 
-# Patches which need adding to aarch64/8u
-# S8132051: Better byte behaviour for AArch64
-Patch701: 8132051-aarch64.patch
+# Patches upstream and appearing in 8u102
+# S8148752, PR2943, RH1330188: Compiled StringBuilder code throws StringIndexOutOfBoundsException
+Patch519: 8148752-pr2943-rh1330188.patch
+# S6961123, PR2972, RH1339740:  Java application name in GNOME Shell contains funny characters
+Patch520: 6961123-pr2972-rh1339740.patch
+# S8159244, PR3074: Partially initialized string object created by C2's string concat optimization may escape
+Patch527: 8159244-pr3074.patch
 
-# Patches upstream and appearing in 8u76
-# Fixes StackOverflowError on ARM32 bit Zero. See RHBZ#1206656
-# 8087120: [GCC5] java.lang.StackOverflowError on Zero JVM initialization on non x86 platforms
-Patch403: rhbz1206656_fix_current_stack_pointer.patch
-# S8143855: Bad printf formatting in frame_zero.cpp 
-Patch505: 8143855.patch
+# Patches upstream and appearing in 8u112
+# S8044762, PR2960: com/sun/jdi/OptionTest.java test time out
+Patch521: 8044762-pr2960.patch
+# S8049226, PR2960: com/sun/jdi/OptionTest.java test times out again
+Patch522: 8049226-pr2960.patch
+# 8154210: Zero: Better byte behaviour
+Patch606: 8154210.patch
 
 # Patches ineligible for 8u
 # 8043805: Allow using a system-installed libjpeg
@@ -833,6 +840,10 @@ Patch201: system-libjpeg.patch
 # Local fixes
 # Turns off ECC support as we don't ship the SunEC provider currently
 Patch12: removeSunEcProvider-RH1154143.patch
+# Temporary fix for typo in CORBA security patch
+Patch529: corba_typo_fix.patch
+# Temporary fix to apply missing hunk from 8147771 (missed due to unneeded 8138811)
+Patch530: 8147771-additional_hunk.patch
 
 # Non-OpenJDK fixes
 Patch300: jstack-pr1845.patch
@@ -1095,13 +1106,11 @@ sh %{SOURCE12}
 %patch102
 %patch103
 
-# Zero fixes.
-%patch403
-%patch505
-%patch606
+# ppc64le fixes
+%patch524
 
-# AArch64 fixes
-%patch701
+# Zero fixes.
+%patch606
 
 %patch603
 %patch601
@@ -1112,7 +1121,15 @@ sh %{SOURCE12}
 %patch504
 %patch511
 %patch512
+%patch519
+%patch520
+%patch521
+%patch522
 %patch523
+%patch526
+%patch527
+%patch529
+%patch530
 
 # Extract systemtap tapsets
 %if %{with_systemtap}
@@ -1804,6 +1821,51 @@ end
 %endif
 
 %changelog
+* Mon Jul 11 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.101-3.b13
+- Replace bad 8159244 patch from upstream 8u with fresh backport from OpenJDK 9.
+- Resolves: rhbz#1350036
+
+* Sun Jul 10 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.101-2.b13
+- Add missing hunk from 8147771, missed due to inclusion of unneeded 8138811
+- Resolves: rhbz#1350036
+
+* Mon Jul 04 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.101-1.b13
+- Add workaround for a typo in the CORBA security fix, 8079718
+- Resolves: rhbz#1350036
+
+* Fri Jul 01 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.101-0.b13
+- Update to u101b13.
+- Backport REPOS option in generate_source_tarball.sh
+- Drop a leading zero from the priority as the update version is now three digits
+- Resolves: rhbz#1350036
+
+* Fri Jul 01 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.92-0.b14
+- Add additional fixes (S6260348, S8159244) for u92 update.
+- Resolves: rhbz#1350036
+
+* Fri Jul 01 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.92-0.b14
+- Update ppc64le fix with upstream version, S8158260.
+- Resolves: rhbz#1350036
+
+* Fri Jul 01 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.92-0.b14
+- Add fix for ppc64le crash due to illegal instruction.
+- Resolves: rhbz#1350036
+
+* Fri Jul 01 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.92-0.b14
+- Add backport for S8148752.
+- Resolves: rhbz#1350036
+
+* Fri Jul 01 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.92-0.b14
+- Update to u92b14.
+- Remove upstreamed patches for AArch64 byte behaviour and template issue.
+- Remove upstreamed patches for Zero build failures 8087120 & 8143855.
+- Replace 8132051 Zero fix with version upstreamed as 8154210 in 8u112.
+- Add upstreamed patch 6961123 from u102 to fix application name in GNOME Shell.
+- Add upstreamed patches 8044762 & 8049226 from u112 to fix JDI issues.
+- Regenerate java-1.8.0-openjdk-rh1191652-root.patch against u92
+- Replace PR2974/RH1343832 patch with u92 version used in IcedTea 3.
+- Resolves: rhbz#1350036
+
 * Wed Jun 01 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.91-1.b14
 - Add fix for PKCS#10 output regression, adding -systemlineendings option.
 - Resolves: rhbz#1343832
