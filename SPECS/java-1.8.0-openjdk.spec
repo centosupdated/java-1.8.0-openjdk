@@ -147,7 +147,7 @@
 # note, following three variables are sedded from update_sources if used correctly. Hardcode them rather there.
 %global project         aarch64-port
 %global repo            jdk8u
-%global revision        aarch64-jdk8u101-b13
+%global revision        aarch64-jdk8u102-b14
 # eg # jdk8u60-b27 -> jdk8u60 or # aarch64-jdk8u60-b27 -> aarch64-jdk8u60  (dont forget spec escape % by %%)
 %global whole_update    %(VERSION=%{revision}; echo ${VERSION%%-*})
 # eg  jdk8u60 -> 60 or aarch64-jdk8u60 -> 60
@@ -715,7 +715,7 @@ OrderWithRequires: %{name}-headless%1 = %{epoch}:%{version}-%{release}
 
 Name:    java-%{javaver}-%{origin}
 Version: %{javaver}.%{updatever}
-Release: 3.%{buildver}%{?dist}
+Release: 1.%{buildver}%{?dist}
 # java-1.5.0-ibm from jpackage.org set Epoch to 1 for unknown reasons,
 # and this change was brought into RHEL-4.  java-1.5.0-ibm packages
 # also included the epoch in their virtual provides.  This created a
@@ -735,7 +735,7 @@ URL:      http://openjdk.java.net/
 
 # aarch64-port now contains integration forest of both aarch64 and normal jdk
 # Source from upstream OpenJDK8 project. To regenerate, use
-# VERSION=aarch64-jdk8u101-b13 FILE_NAME_ROOT=aarch64-port-jdk8u-${VERSION}
+# VERSION=aarch64-jdk8u102-b14 FILE_NAME_ROOT=aarch64-port-jdk8u-${VERSION}
 # REPO_ROOT=<path to checked-out repository> generate_source_tarball.sh
 # where the source is obtained from http://hg.openjdk.java.net/%%{project}/%%{repo}
 Source0: %{project}-%{repo}-%{revision}.tar.xz
@@ -747,7 +747,7 @@ Source2:  README.src
 # They are based on code contained in the IcedTea7 project.
 
 # Systemtap tapsets. Zipped up to keep it small.
-Source8: systemtap-tapset.tar.gz
+Source8: systemtap-tapset-3.1.0.tar.xz
 
 # Desktop files. Adapated from IcedTea.
 Source9: jconsole.desktop.in
@@ -787,6 +787,8 @@ Patch511: rh1214835.patch
 Patch512: no_strict_overflow.patch
 # RH1337583, PR2974: PKCS#10 certificate requests now use CRLF line endings rather than system line endings
 Patch523: pr2974-rh1343832.patch
+# PR3083, RH1346460: Regression in SSL debug output without an ECC provider
+Patch528: pr3083-rh1346460.patch
 
 # Arch-specific upstreamable patches
 # PR2415: JVM -Xmx requirement is too high on s390
@@ -810,18 +812,12 @@ Patch203: system-lcms.patch
 # PR2462: Backport "8074839: Resolve disabled warnings for libunpack and the unpack200 binary"
 # This fixes printf warnings that lead to build failure with -Werror=format-security from optflags
 Patch502: pr2462.patch
-# S8140620, PR2769: Find and load default.sf2 as the default soundbank on Linux
-Patch605: soundFontPatch.patch
-# S8158260, PR2991, RH1341258: JVM on PPC64 LE crashes due to an illegal instruction in JITed code
-Patch524: 8158260-pr2991-rh1341258.patch
 # S6260348, PR3066: GTK+ L&F JTextComponent not respecting desktop caret blink rate
 Patch526: 6260348-pr3066.patch
+# S8157306, PR3121, RH1360863: Random infrequent null pointer exceptions in javac
+Patch531: 8157306-pr3121-rh1360863.patch
 
-# Patches upstream and appearing in 8u102
-# S8148752, PR2943, RH1330188: Compiled StringBuilder code throws StringIndexOutOfBoundsException
-Patch519: 8148752-pr2943-rh1330188.patch
-# S6961123, PR2972, RH1339740:  Java application name in GNOME Shell contains funny characters
-Patch520: 6961123-pr2972-rh1339740.patch
+# Patches upstream and appearing in 8u111
 # S8159244, PR3074: Partially initialized string object created by C2's string concat optimization may escape
 Patch527: 8159244-pr3074.patch
 
@@ -832,6 +828,8 @@ Patch521: 8044762-pr2960.patch
 Patch522: 8049226-pr2960.patch
 # 8154210: Zero: Better byte behaviour
 Patch606: 8154210.patch
+# S8158260, PR2991, RH1341258: JVM on PPC64 LE crashes due to an illegal instruction in JITed code
+Patch524: 8158260-pr2991-rh1341258.patch
 
 # Patches ineligible for 8u
 # 8043805: Allow using a system-installed libjpeg
@@ -842,11 +840,8 @@ Patch201: system-libjpeg.patch
 Patch12: removeSunEcProvider-RH1154143.patch
 # Temporary fix for typo in CORBA security patch
 Patch529: corba_typo_fix.patch
-# Temporary fix to apply missing hunk from 8147771 (missed due to unneeded 8138811)
-Patch530: 8147771-additional_hunk.patch
 
 # Non-OpenJDK fixes
-Patch300: jstack-pr1845.patch
 
 BuildRequires: autoconf
 BuildRequires: automake
@@ -1115,26 +1110,23 @@ sh %{SOURCE12}
 %patch603
 %patch601
 %patch602
-%patch605
 
 %patch502
 %patch504
 %patch511
 %patch512
-%patch519
-%patch520
 %patch521
 %patch522
 %patch523
 %patch526
 %patch527
+%patch528
 %patch529
-%patch530
+%patch531
 
 # Extract systemtap tapsets
 %if %{with_systemtap}
-tar xzf %{SOURCE8}
-%patch300
+tar -x -I xz -f %{SOURCE8}
 %if %{include_debug_build}
 cp -r tapset tapset%{debug_suffix}
 %endif
@@ -1152,6 +1144,7 @@ for suffix in %{build_loop} ; do
 %endif
     sed -i -e s:@ABS_JAVA_HOME_DIR@:%{_jvmdir}/%{sdkdir $suffix}:g $OUTPUT_FILE
     sed -i -e s:@INSTALL_ARCH_DIR@:%{archinstall}:g $OUTPUT_FILE
+    sed -i -e s:@prefix@:%{_jvmdir}/%{sdkdir $suffix}/:g $OUTPUT_FILE
   done
 done
 # systemtap tapsets ends
@@ -1821,6 +1814,31 @@ end
 %endif
 
 %changelog
+* Tue Aug 30 2016 Jiri Vanek <jvanek@redhat.com> - 1:1.8.0.102-1.b14
+- New variable, @prefix@, needs to be substituted in tapsets (rhbz1371005)
+- Resolves: rhbz#1368440
+
+* Tue Aug 23 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.102-0.b14
+- Update to aarch64-jdk8u102-b14.
+- Drop 8140620, 8148752 and 6961123, all of which appear upstream in u102.
+- Move 8159244 to 8u111 section as it only appears to be in unpublished u102 b31.
+- Move 8158260 to 8u112 section following its backport to 8u.
+- Resolves: rhbz#1368440
+
+* Tue Aug 23 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.101-5.b15
+- Update to aarch64-jdk8u101-b15.
+- Rebase SystemTap tarball on IcedTea 3.1.0 versions so as to avoid patching.
+- Drop additional hunk for 8147771 which is now applied upstream.
+- Resolves: rhbz#1368440
+
+* Tue Aug 09 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.101-4.b13
+- Fix regression in SSL debug output when no ECC provider is available.
+- Resolves: rhbz#1365618
+
+* Mon Aug 01 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.101-4.b13
+- Add upstream patch for S8157306, documented & applied on all archs with conditional in patch
+- Resolves: rhbz#1365620
+
 * Mon Jul 11 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.101-3.b13
 - Replace bad 8159244 patch from upstream 8u with fresh backport from OpenJDK 9.
 - Resolves: rhbz#1350036
