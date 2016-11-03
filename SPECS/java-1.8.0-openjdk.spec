@@ -20,16 +20,8 @@
 %global build_loop1 %{nil}
 %endif
 
-%global aarch64         aarch64 arm64 armv8
-# sometimes we need to distinguish big and little endian PPC64
-%global ppc64le         ppc64le
-%global ppc64be         ppc64 ppc64p7
-%global multilib_arches %{power64} sparc64 x86_64
-%global jit_arches      %{ix86} x86_64 sparcv9 sparc64 %{aarch64} %{power64}
-%global debug_arches    %{ix86} x86_64
-
-# By default, we build a debug build during main build on JIT architectures
-%ifarch %{debug_arches}
+# by default we build debug build during main build only on intel arches
+%ifarch %{ix86} x86_64
 %global include_debug_build 1
 %else
 %global include_debug_build 0
@@ -50,7 +42,7 @@
 %ifarch %{jit_arches}
 %global bootstrap_build 1
 %else
-%global bootstrap_build 0
+%global bootstrap_build 1
 %endif
 
 %if %{bootstrap_build}
@@ -58,6 +50,13 @@
 %else
 %global targets all
 %endif
+
+%global aarch64         aarch64 arm64 armv8
+# sometimes we need to distinguish big and little endian PPC64
+%global ppc64le         ppc64le
+%global ppc64be         ppc64 ppc64p7
+%global multilib_arches %{power64} sparc64 x86_64
+%global jit_arches      %{ix86} x86_64 sparcv9 sparc64 %{aarch64} %{power64}
 
 %ifarch %{aarch64}
 # Disable hardened build on AArch64 as it didn't bootcycle
@@ -80,6 +79,15 @@
 #looks liekopenjdk RPM specific bug
 # Always set this so the nss.cfg file is not broken
 %global NSS_LIBDIR %(pkg-config --variable=libdir nss)
+%global NSS_LIBS %(pkg-config --libs nss)
+%global NSS_CFLAGS %(pkg-config --cflags nss-softokn)
+# see https://bugzilla.redhat.com/show_bug.cgi?id=1332456
+%global NSSSOFTOKN_BUILDTIME_NUMBER %(pkg-config --modversion nss-softokn || : )
+%global NSS_BUILDTIME_NUMBER %(pkg-config --modversion nss || : )
+#this is worakround for processing of requires during srpm creation
+%global NSSSOFTOKN_BUILDTIME_VERSION %(if [ "x%{NSSSOFTOKN_BUILDTIME_NUMBER}" == "x" ] ; then echo "" ;else echo ">= %{NSSSOFTOKN_BUILDTIME_NUMBER}" ;fi)
+%global NSS_BUILDTIME_VERSION %(if [ "x%{NSS_BUILDTIME_NUMBER}" == "x" ] ; then echo "" ;else echo ">= %{NSS_BUILDTIME_NUMBER}" ;fi)
+
 
 # fix for https://bugzilla.redhat.com/show_bug.cgi?id=1111349
 %global _privatelibs libmawt[.]so.*
@@ -148,7 +156,7 @@
 # note, following three variables are sedded from update_sources if used correctly. Hardcode them rather there.
 %global project         aarch64-port
 %global repo            jdk8u
-%global revision        aarch64-jdk8u111-b15
+%global revision        aarch64-jdk8u102-b14
 # eg # jdk8u60-b27 -> jdk8u60 or # aarch64-jdk8u60-b27 -> aarch64-jdk8u60  (dont forget spec escape % by %%)
 %global whole_update    %(VERSION=%{revision}; echo ${VERSION%%-*})
 # eg  jdk8u60 -> 60 or aarch64-jdk8u60 -> 60
@@ -179,6 +187,8 @@
 %global sdkbindir()     %{expand:%{_jvmdir}/%{sdkdir %%1}/bin}
 %global jrebindir()     %{expand:%{_jvmdir}/%{jredir %%1}/bin}
 %global jvmjardir()     %{expand:%{_jvmjardir}/%{uniquesuffix %%1}}
+
+%global rpm_state_dir %{_localstatedir}/lib/rpm-state/
 
 %if %{with_systemtap}
 # Where to install systemtap tapset (links)
@@ -230,8 +240,7 @@ if [ "$1" -gt 1 ]; then
        "${sum}" = '400cc64d4dd31f36dc0cc2c701d603db' -o \\
        "${sum}" = '321342219bb130d238ff144b9e5dbfc1' -o \\
        "${sum}" = '134a37a84983b620f4d8d51a550c0c38' -o \\
-       "${sum}" = '5ea976e209d0d0b5b6ab148416123e02' -o \\
-       "${sum}" = 'b727442b4ac0e3b8a26ec9741ad463e5' ]; then
+       "${sum}" = '5ea976e209d0d0b5b6ab148416123e02' ]; then
     if [ -f "${javasecurity}.rpmnew" ]; then
       mv -f "${javasecurity}.rpmnew" "${javasecurity}"
     fi
@@ -253,7 +262,7 @@ fi
 
 ext=.gz
 alternatives \\
-  --install %{_bindir}/java java %{jrebindir %%1}/java $PRIORITY  \\
+  --install %{_bindir}/java java %{jrebindir %%1}/java $PRIORITY  --family %{name}.%{_arch} \\
   --slave %{_jvmdir}/jre jre %{_jvmdir}/%{jredir %%1} \\
   --slave %{_jvmjardir}/jre jre_exports %{_jvmjardir}/%{jrelnk %%1} \\
   --slave %{_bindir}/jjs jjs %{jrebindir %%1}/jjs \\
@@ -292,12 +301,12 @@ alternatives \\
 for X in %{origin} %{javaver} ; do
   alternatives \\
     --install %{_jvmdir}/jre-"$X" \\
-    jre_"$X" %{_jvmdir}/%{jredir %%1} $PRIORITY \\
+    jre_"$X" %{_jvmdir}/%{jredir %%1} $PRIORITY  --family %{name}.%{_arch} \\
     --slave %{_jvmjardir}/jre-"$X" \\
     jre_"$X"_exports %{_jvmdir}/%{jredir %%1}
 done
 
-update-alternatives --install %{_jvmdir}/jre-%{javaver}-%{origin} jre_%{javaver}_%{origin} %{_jvmdir}/%{jrelnk %%1} $PRIORITY \\
+update-alternatives --install %{_jvmdir}/jre-%{javaver}-%{origin} jre_%{javaver}_%{origin} %{_jvmdir}/%{jrelnk %%1} $PRIORITY  --family %{name}.%{_arch} \\
 --slave %{_jvmjardir}/jre-%{javaver}       jre_%{javaver}_%{origin}_exports      %{jvmjardir %%1}
 
 update-desktop-database %{_datadir}/applications &> /dev/null || :
@@ -335,7 +344,7 @@ fi
 
 ext=.gz
 alternatives \\
-  --install %{_bindir}/javac javac %{sdkbindir %%1}/javac $PRIORITY \\
+  --install %{_bindir}/javac javac %{sdkbindir %%1}/javac $PRIORITY  --family %{name}.%{_arch} \\
   --slave %{_jvmdir}/java java_sdk %{_jvmdir}/%{sdkdir %%1} \\
   --slave %{_jvmjardir}/java java_sdk_exports %{_jvmjardir}/%{sdkdir %%1} \\
   --slave %{_bindir}/appletviewer appletviewer %{sdkbindir %%1}/appletviewer \\
@@ -428,12 +437,12 @@ alternatives \\
 for X in %{origin} %{javaver} ; do
   alternatives \\
     --install %{_jvmdir}/java-"$X" \\
-    java_sdk_"$X" %{_jvmdir}/%{sdkdir %%1} $PRIORITY  \\
+    java_sdk_"$X" %{_jvmdir}/%{sdkdir %%1} $PRIORITY  --family %{name}.%{_arch} \\
     --slave %{_jvmjardir}/java-"$X" \\
     java_sdk_"$X"_exports %{_jvmjardir}/%{sdkdir %%1}
 done
 
-update-alternatives --install %{_jvmdir}/java-%{javaver}-%{origin} java_sdk_%{javaver}_%{origin} %{_jvmdir}/%{sdkdir %%1} $PRIORITY  \\
+update-alternatives --install %{_jvmdir}/java-%{javaver}-%{origin} java_sdk_%{javaver}_%{origin} %{_jvmdir}/%{sdkdir %%1} $PRIORITY  --family %{name}.%{_arch} \\
 --slave %{_jvmjardir}/java-%{javaver}-%{origin}       java_sdk_%{javaver}_%{origin}_exports      %{_jvmjardir}/%{sdkdir %%1}
 
 update-desktop-database %{_datadir}/applications &> /dev/null || :
@@ -470,12 +479,30 @@ fi
 
 alternatives \\
   --install %{_javadocdir}/java javadocdir %{_javadocdir}/%{uniquejavadocdir %%1}/api \\
-  $PRIORITY
+  $PRIORITY  --family %{name}
 exit 0
 }
 
 %global postun_javadoc() %{expand:
   alternatives --remove javadocdir %{_javadocdir}/%{uniquejavadocdir %%1}/api
+exit 0
+}
+
+%global post_javadoc_zip() %{expand:
+
+PRIORITY=%{priority}
+if [ "%1" == %{debug_suffix} ]; then
+  let PRIORITY=PRIORITY-1
+fi
+
+alternatives \\
+  --install %{_javadocdir}/java-zip javadoczip %{_javadocdir}/%{uniquejavadocdir %%1}.zip \\
+  $PRIORITY  --family %{name}
+exit 0
+}
+
+%global postun_javadoc_zip() %{expand:
+  alternatives --remove javadoczip %{_javadocdir}/%{uniquejavadocdir %%1}.zip
 exit 0
 }
 
@@ -593,6 +620,12 @@ exit 0
 %doc %{buildoutputdir %%1}/images/%{j2sdkimage}/jre/LICENSE
 }
 
+%global files_javadoc_zip() %{expand:
+%defattr(-,root,root,-)
+%doc %{_javadocdir}/%{uniquejavadocdir %%1}.zip
+%doc %{buildoutputdir %%1}/images/%{j2sdkimage}/jre/LICENSE
+}
+
 %global files_accessibility() %{expand:
 %{_jvmdir}/%{jredir %%1}/lib/%{archinstall}/libatk-wrapper.so
 %{_jvmdir}/%{jredir %%1}/lib/ext/java-atk-wrapper.jar
@@ -601,7 +634,7 @@ exit 0
 
 # not-duplicated requires/provides/obsolate for normal/debug packages
 %global java_rpo() %{expand:
-Requires: fontconfig
+Requires: fontconfig%{?_isa}
 Requires: xorg-x11-fonts-Type1
 
 # Requires rest of java
@@ -633,11 +666,21 @@ Requires: jpackage-utils
 # Require zoneinfo data provided by tzdata-java subpackage.
 Requires: tzdata-java >= 2015d
 # libsctp.so.1 is being `dlopen`ed on demand
-Requires: lksctp-tools
+Requires: lksctp-tools%{?_isa}
+# there is a need to depend on the exact version of NSS
+Requires: nss%{?_isa} %{NSS_BUILDTIME_VERSION}
+Requires: nss-softokn%{?_isa} %{NSSSOFTOKN_BUILDTIME_VERSION}
+# tool to copy jdk's configs - should be Recommends only, but then only dnf/yum eforce it, not rpm transaction and so no configs are persisted when pure rpm -u is run. I t may be consiedered as regression
+Requires:	copy-jdk-configs >= 1.1-3
+OrderWithRequires: copy-jdk-configs
 # Post requires alternatives to install tool alternatives.
 Requires(post):   %{_sbindir}/alternatives
+# in version 1.7 and higher for --family switch
+Requires(post):   chkconfig >= 1.7
 # Postun requires alternatives to uninstall tool alternatives.
 Requires(postun): %{_sbindir}/alternatives
+# in version 1.7 and higher for --family switch
+Requires(postun):   chkconfig >= 1.7
 
 # Standard JPackage base provides.
 Provides: jre-%{javaver}-%{origin}-headless%1 = %{epoch}:%{version}-%{release}
@@ -659,6 +702,9 @@ Provides: jce%1 = %{epoch}:%{version}
 Provides: jdbc-stdext%1 = 4.1
 Provides: java-sasl%1 = %{epoch}:%{version}
 
+#https://bugzilla.redhat.com/show_bug.cgi?id=1312019
+Provides: /usr/bin/jjs
+
 #Obsoletes: java-1.7.0-openjdk-headless%1
 }
 
@@ -668,17 +714,21 @@ Requires:         %{name}%1 = %{epoch}:%{version}-%{release}
 OrderWithRequires: %{name}-headless%1 = %{epoch}:%{version}-%{release}
 # Post requires alternatives to install tool alternatives.
 Requires(post):   %{_sbindir}/alternatives
+# in version 1.7 and higher for --family switch
+Requires(post):   chkconfig >= 1.7
 # Postun requires alternatives to uninstall tool alternatives.
 Requires(postun): %{_sbindir}/alternatives
+# in version 1.7 and higher for --family switch
+Requires(postun):   chkconfig >= 1.7
 
 # Standard JPackage devel provides.
-#Provides: java-sdk-%{javaver}-%{origin}%1 = %{epoch}:%{version}
-#Provides: java-sdk-%{javaver}%1 = %{epoch}:%{version}
-#Provides: java-sdk-%{origin}%1 = %{epoch}:%{version}
-#Provides: java-sdk%1 = %{epoch}:%{javaver}
-#Provides: java-%{javaver}-devel%1 = %{epoch}:%{version}
-#Provides: java-devel-%{origin}%1 = %{epoch}:%{version}
-#Provides: java-devel%1 = %{epoch}:%{javaver}
+Provides: java-sdk-%{javaver}-%{origin}%1 = %{epoch}:%{version}
+Provides: java-sdk-%{javaver}%1 = %{epoch}:%{version}
+Provides: java-sdk-%{origin}%1 = %{epoch}:%{version}
+Provides: java-sdk%1 = %{epoch}:%{javaver}
+Provides: java-%{javaver}-devel%1 = %{epoch}:%{version}
+Provides: java-devel-%{origin}%1 = %{epoch}:%{version}
+Provides: java-devel%1 = %{epoch}:%{javaver}
 
 #Obsoletes: java-1.7.0-openjdk-devel%1
 #Obsoletes: java-1.5.0-gcj-devel%1
@@ -696,8 +746,12 @@ OrderWithRequires: %{name}-headless%1 = %{epoch}:%{version}-%{release}
 OrderWithRequires: %{name}-headless%1 = %{epoch}:%{version}-%{release}
 # Post requires alternatives to install javadoc alternative.
 Requires(post):   %{_sbindir}/alternatives
+# in version 1.7 and higher for --family switch
+Requires(post):   chkconfig >= 1.7
 # Postun requires alternatives to uninstall javadoc alternative.
 Requires(postun): %{_sbindir}/alternatives
+# in version 1.7 and higher for --family switch
+Requires(postun):   chkconfig >= 1.7
 
 # Standard JPackage javadoc provides.
 Provides: java-javadoc%1 = %{epoch}:%{version}-%{release}
@@ -726,7 +780,7 @@ OrderWithRequires: %{name}-headless%1 = %{epoch}:%{version}-%{release}
 
 Name:    java-%{javaver}-%{origin}
 Version: %{javaver}.%{updatever}
-Release: 1.%{buildver}%{?dist}
+Release: 4.%{buildver}%{?dist}
 # java-1.5.0-ibm from jpackage.org set Epoch to 1 for unknown reasons,
 # and this change was brought into RHEL-4.  java-1.5.0-ibm packages
 # also included the epoch in their virtual provides.  This created a
@@ -746,7 +800,7 @@ URL:      http://openjdk.java.net/
 
 # aarch64-port now contains integration forest of both aarch64 and normal jdk
 # Source from upstream OpenJDK8 project. To regenerate, use
-# VERSION=aarch64-jdk8u111-b15 FILE_NAME_ROOT=aarch64-port-jdk8u-${VERSION}
+# VERSION=aarch64-jdk8u102-b14 FILE_NAME_ROOT=aarch64-port-jdk8u-${VERSION}
 # REPO_ROOT=<path to checked-out repository> generate_source_tarball.sh
 # where the source is obtained from http://hg.openjdk.java.net/%%{project}/%%{repo}
 Source0: %{project}-%{repo}-%{revision}.tar.xz
@@ -773,6 +827,9 @@ Source12: %{name}-remove-intree-libraries.sh
 # Ensure we aren't using the limited crypto policy
 Source13: TestCryptoLevel.java
 
+# Ensure ECDSA is working
+Source14: TestECDSA.java
+
 Source20: repackReproduciblePolycies.sh
 
 # New versions of config files with aarch64 support. This is not upstream yet.
@@ -792,12 +849,28 @@ Patch3: java-atk-wrapper-security.patch
 Patch5: multiple-pkcs11-library-init.patch
 # PR2095, RH1163501: 2048-bit DH upper bound too small for Fedora infrastructure (sync with IcedTea 2.x)
 Patch504: rh1163501.patch
-# S4890063, PR2304, RH1214835: HPROF: default text truncated when using doe=n option (upstreaming post-CPU 2015/07)
+# S4890063, PR2304, RH1214835: HPROF: default text truncated when using doe=n option
 Patch511: rh1214835.patch
 # Turn off strict overflow on IndicRearrangementProcessor{,2}.cpp following 8140543: Arrange font actions
 Patch512: no_strict_overflow.patch
+# Support for building the SunEC provider with the system NSS installation
+# PR1983: Support using the system installation of NSS with the SunEC provider
+# PR2127: SunEC provider crashes when built using system NSS
+# PR2815: Race condition in SunEC provider with system NSS
+# PR2899: Don't use WithSeed versions of NSS functions as they don't fully process the seed
+# PR2934: SunEC provider throwing KeyException with current NSS
+Patch513: pr1983-jdk.patch
+Patch514: pr1983-root.patch
+Patch515: pr2127.patch
+Patch516: pr2815.patch
+Patch517: pr2899.patch
+Patch518: pr2934.patch
+# S8150954, RH1176206, PR2866: Taking screenshots on x11 composite desktop produces wrong result
+# In progress: http://mail.openjdk.java.net/pipermail/awt-dev/2016-March/010742.html
+Patch508: rh1176206-jdk.patch
+Patch509: rh1176206-root.patch
 # RH1337583, PR2974: PKCS#10 certificate requests now use CRLF line endings rather than system line endings
-Patch523: pr2974-rh1343832.patch
+Patch523: pr2974-rh1337583.patch
 # PR3083, RH1346460: Regression in SSL debug output without an ECC provider
 Patch528: pr3083-rh1346460.patch
 
@@ -823,8 +896,17 @@ Patch203: system-lcms.patch
 # PR2462: Backport "8074839: Resolve disabled warnings for libunpack and the unpack200 binary"
 # This fixes printf warnings that lead to build failure with -Werror=format-security from optflags
 Patch502: pr2462.patch
+# S8148351, PR2842: Only display resolved symlink for compiler, do not change path
+Patch506: pr2842-01.patch
+Patch507: pr2842-02.patch
+# S8154313: Generated javadoc scattered all over the place
+Patch400: 8154313.patch
 # S6260348, PR3066: GTK+ L&F JTextComponent not respecting desktop caret blink rate
 Patch526: 6260348-pr3066.patch
+# S8157306, PR3121, RH1360863: Random infrequent null pointer exceptions in javac
+Patch531: 8157306-pr3121-rh1360863.patch
+# S8162384, PR3122, RH1358661: Performance regression: bimorphic inlining may be bypassed by type speculation
+Patch532: 8162384-pr3122-rh1358661.patch
 
 # Patches upstream and appearing in 8u111
 # S8159244, PR3074: Partially initialized string object created by C2's string concat optimization may escape
@@ -845,12 +927,10 @@ Patch524: 8158260-pr2991-rh1341258.patch
 Patch201: system-libjpeg.patch
 
 # Local fixes
-# Turns off ECC support as we don't ship the SunEC provider currently
-Patch12: removeSunEcProvider-RH1154143.patch
-# RH1367357: lcms2: Out-of-bounds read in Type_MLU_Read()
-Patch533: rh1367357.patch
-# Turn on AssumeMP by default on RHEL systems
-Patch534: always_assumemp.patch
+# PR1834, RH1022017: Reduce curves reported by SSL to those in NSS
+Patch525: pr1834-rh1022017.patch
+# Temporary fix for typo in CORBA security patch
+Patch529: corba_typo_fix.patch
 
 # Non-OpenJDK fixes
 
@@ -878,7 +958,6 @@ BuildRequires: libXtst-devel
 BuildRequires: nss-devel
 BuildRequires: pkgconfig
 BuildRequires: xorg-x11-proto-devel
-#BuildRequires: redhat-lsb
 BuildRequires: zip
 BuildRequires: java-1.8.0-openjdk-devel
 # Zero-assembler build requirement.
@@ -886,13 +965,16 @@ BuildRequires: java-1.8.0-openjdk-devel
 BuildRequires: libffi-devel
 %endif
 BuildRequires: tzdata-java >= 2015d
+# Earlier versions have a bug in tree vectorization on PPC
+BuildRequires: gcc >= 4.8.3-8
+# Build requirements for SunEC system NSS support
+BuildRequires: nss-softokn-freebl-devel >= 3.16.1
 
 # cacerts build requirement.
 BuildRequires: openssl
 %if %{with_systemtap}
 BuildRequires: systemtap-sdt-devel
 %endif
-
 
 # this is built always, also during debug-only build
 # when it is built in debug-only, then this package is just placeholder
@@ -1016,6 +1098,19 @@ BuildArch: noarch
 The OpenJDK API documentation.
 %endif
 
+%if %{include_normal_build}
+%package javadoc-zip
+Summary: OpenJDK API Documentation compressed in single archive
+Group:   Documentation
+Requires: javapackages-tools
+BuildArch: noarch
+
+%{java_javadoc_rpo %{nil}}
+
+%description javadoc-zip
+The OpenJDK API documentation compressed in single archive.
+%endif
+
 %if %{include_debug_build}
 %package javadoc-debug
 Summary: OpenJDK API Documentation %{for_debug}
@@ -1028,6 +1123,20 @@ BuildArch: noarch
 %description javadoc-debug
 The OpenJDK API documentation %{for_debug}.
 %endif
+
+%if %{include_debug_build}
+%package javadoc-zip-debug
+Summary: OpenJDK API Documentation compressed in single archive %{for_debug}
+Group:   Documentation
+Requires: javapackages-tools
+BuildArch: noarch
+
+%{java_javadoc_rpo %{debug_suffix_unquoted}}
+
+%description javadoc-zip-debug
+The OpenJDK API documentation compressed in single archive %{for_debug}.
+%endif
+
 
 %if %{include_normal_build}
 %package accessibility
@@ -1105,7 +1214,6 @@ sh %{SOURCE12}
 %patch3
 %patch5
 %patch7
-%patch12
 
 # s390 build fixes
 %patch100
@@ -1124,20 +1232,29 @@ sh %{SOURCE12}
 
 %patch502
 %patch504
+%patch506
+%patch507
+%patch508
+%patch509
 %patch511
 %patch512
+%patch513
+%patch514
+%patch515
+%patch516
+%patch517
+%patch518
+%patch400
 %patch521
 %patch522
 %patch523
+%patch525
 %patch526
 %patch527
 %patch528
-%patch533
-
-# RHEL-only patches
-%if 0%{?rhel}
-%patch534
-%endif
+%patch529
+%patch531
+%patch532
 
 # Extract systemtap tapsets
 %if %{with_systemtap}
@@ -1200,15 +1317,10 @@ export CFLAGS="$CFLAGS -mieee"
 %endif
 
 # We use ourcppflags because the OpenJDK build seems to
-# pass these to the HotSpot C++ compiler...
+# pass EXTRA_CFLAGS to the HotSpot C++ compiler...
 EXTRA_CFLAGS="%ourcppflags"
-# Disable various optimizations to fix miscompliation. See:
-# - https://bugzilla.redhat.com/show_bug.cgi?id=1120792
-EXTRA_CPP_FLAGS="%ourcppflags -fno-tree-vrp"
-# PPC/PPC64 needs -fno-tree-vectorize since -O3 would
-# otherwise generate wrong code producing segfaults.
+EXTRA_CPP_FLAGS="%ourcppflags"
 %ifarch %{power64} ppc
-EXTRA_CFLAGS="$EXTRA_CFLAGS -fno-tree-vectorize"
 # fix rpmlint warnings
 EXTRA_CFLAGS="$EXTRA_CFLAGS -fno-strict-aliasing"
 %endif
@@ -1228,6 +1340,8 @@ fi
 mkdir -p %{buildoutputdir $suffix}
 pushd %{buildoutputdir $suffix}
 
+NSS_LIBS="%{NSS_LIBS} -lfreebl" \
+NSS_CFLAGS="%{NSS_CFLAGS}" \
 bash ../../configure \
 %ifnarch %{jit_arches}
     --with-jvm-variants=zero \
@@ -1239,6 +1353,7 @@ bash ../../configure \
     --with-boot-jdk=/usr/lib/jvm/java-openjdk \
     --with-debug-level=$debugbuild \
     --enable-unlimited-crypto \
+    --enable-system-nss \
     --with-zlib=system \
     --with-libjpeg=system \
     --with-giflib=system \
@@ -1265,6 +1380,8 @@ make \
     POST_STRIP_CMD="" \
     LOG=trace \
     %{targets}
+
+make zip-docs
 
 # the build (erroneously) removes read permissions from some jars
 # this is a regression in OpenJDK 7 (our compiler):
@@ -1305,6 +1422,10 @@ export JAVA_HOME=$(pwd)/%{buildoutputdir $suffix}/images/%{j2sdkimage}
 $JAVA_HOME/bin/javac -d . %{SOURCE13}
 $JAVA_HOME/bin/java TestCryptoLevel
 
+# Check ECC is working
+$JAVA_HOME/bin/javac -d . %{SOURCE14}
+$JAVA_HOME/bin/java $(echo $(basename %{SOURCE14})|sed "s|\.java||")
+
 # Check debug symbols are present and can identify code
 SERVER_JVM="$JAVA_HOME/jre/lib/%{archinstall}/server/libjvm.so"
 if [ -f "$SERVER_JVM" ] ; then
@@ -1331,8 +1452,6 @@ $JAVA_HOME/bin/javap -l java.lang.Object | grep LocalVariableTable
 $JAVA_HOME/bin/javap -l java.nio.ByteBuffer | grep "Compiled from"
 $JAVA_HOME/bin/javap -l java.nio.ByteBuffer | grep LineNumberTable
 $JAVA_HOME/bin/javap -l java.nio.ByteBuffer | grep LocalVariableTable
-
-#build cycles
 done
 
 %install
@@ -1444,6 +1563,7 @@ popd
 # Install Javadoc documentation.
 install -d -m 755 $RPM_BUILD_ROOT%{_javadocdir}
 cp -a %{buildoutputdir $suffix}/docs $RPM_BUILD_ROOT%{_javadocdir}/%{uniquejavadocdir $suffix}
+cp -a %{buildoutputdir $suffix}/bundles/jdk-%{javaver}_%{updatever}$suffix-%{buildver}-docs.zip  $RPM_BUILD_ROOT%{_javadocdir}/%{uniquejavadocdir $suffix}.zip
 
 # Install icons and menu entries.
 for s in 16 24 32 48 ; do
@@ -1542,6 +1662,8 @@ find $RPM_BUILD_ROOT%{_jvmdir}/%{sdkdir $suffix}/demo \
   popd
 
 bash %{SOURCE20} $RPM_BUILD_ROOT/%{_jvmdir}/%{jredir $suffix} %{javaver}
+# https://bugzilla.redhat.com/show_bug.cgi?id=1183793
+touch -t 201401010000 $RPM_BUILD_ROOT/%{_jvmdir}/%{jredir $suffix}/lib/security/java.security
 
 # end, dual install
 done
@@ -1549,173 +1671,45 @@ done
 %if %{include_normal_build} 
 # intentioanlly only for non-debug
 %pretrans headless -p <lua>
--- see https://bugzilla.redhat.com/show_bug.cgi?id=1038092 for whole issue 
-
+-- see https://bugzilla.redhat.com/show_bug.cgi?id=1038092 for whole issue
+-- see https://bugzilla.redhat.com/show_bug.cgi?id=1290388 for pretrans over pre
+-- if copy-jdk-configs is in transaction, it installs in pretrans to temp
+-- if copy_jdk_configs is in temp, then it means that copy-jdk-configs is in tranasction  and so is
+-- preferred over one in %%{_libexecdir}. If it is not in transaction, then depends 
+-- whether copy-jdk-configs is installed or not. If so, then configs are copied
+-- (copy_jdk_configs from %%{_libexecdir} used) or not copied at all
 local posix = require "posix"
+local debug = false
 
-local currentjvm = "%{uniquesuffix %{nil}}"
-local jvmdir = "%{_jvmdir %{nil}}"
-local jvmDestdir = jvmdir
-local origname = "%{name}"
-local origjavaver = "%{javaver}"
---trasnform substitute names to lua patterns
---all percentages must be doubled for case of RPM escapingg
-local name = string.gsub(string.gsub(origname, "%%-", "%%%%-"), "%%.", "%%%%.")
-local javaver = string.gsub(origjavaver, "%%.", "%%%%.")
-local arch ="%{_arch}"
-local  debug = false;
+SOURCE1 = "%{rpm_state_dir}/copy_jdk_configs.lua"
+SOURCE2 = "%{_libexecdir}/copy_jdk_configs.lua"
 
-local jvms = { }
+local stat1 = posix.stat(SOURCE1, "type");
+local stat2 = posix.stat(SOURCE2, "type");
 
-local caredFiles = {"jre/lib/calendars.properties",
-              "jre/lib/content-types.properties",
-              "jre/lib/flavormap.properties",
-              "jre/lib/logging.properties",
-              "jre/lib/net.properties",
-              "jre/lib/psfontj2d.properties",
-              "jre/lib/sound.properties",
-              "jre/lib/deployment.properties",
-              "jre/lib/deployment.config",
-              "jre/lib/security/US_export_policy.jar",
-              "jre/lib/security/java.policy",
-              "jre/lib/security/java.security",
-              "jre/lib/security/local_policy.jar",
-              "jre/lib/security/nss.cfg,",
-              "jre/lib/ext"}
-
-function splitToTable(source, pattern)
-  local i1 = string.gmatch(source, pattern) 
-  local l1 = {}
-  for i in i1 do
-    table.insert(l1, i)
-  end
-  return l1
-end
-
-if (debug) then
-  print("started")
-end;
-
-foundJvms = posix.dir(jvmdir);
-if (foundJvms == nil) then
-  if (debug) then
-    print("no, or nothing in "..jvmdir.." exit")
-  end;
-  return
-end
-
-if (debug) then
-  print("found "..#foundJvms.."jvms")
-end;
-
-for i,p in pairs(foundJvms) do
--- regex similar to %{_jvmdir}/%{name}-%{javaver}*%{_arch} bash command
---all percentages must be doubled for case of RPM escapingg
-  if (string.find(p, name.."%%-"..javaver..".*"..arch) ~= nil ) then
-    if (debug) then
-      print("matched:  "..p)
-    end;
-    if (currentjvm ==  p) then
-      if (debug) then
-        print("this jdk is already installed. exiting lua script")
-      end;
-      return
-    end ;
-    table.insert(jvms, p)
-  else
-    if (debug) then
-      print("NOT matched:  "..p)
-    end;
-  end
-end
-
-if (#jvms <=0) then 
-  if (debug) then
-    print("no matching jdk in "..jvmdir.." exit")
-  end;
-  return
-end;
-
-if (debug) then
-  print("matched "..#jvms.." jdk in "..jvmdir)
-end;
-
---full names are like java-1.7.0-openjdk-1.7.0.60-2.4.5.1.fc20.x86_64
-table.sort(jvms , function(a,b) 
--- version-sort
--- split on non word: . - 
-  local l1 = splitToTable(a, "[^%.-]+") 
-  local l2 = splitToTable(b, "[^%.-]+") 
-  for x = 1, math.min(#l1, #l2) do
-    local l1x = tonumber(l1[x])
-    local l2x = tonumber(l2[x])
-    if (l1x ~= nil and l2x ~= nil)then
---if hunks are numbers, go with them 
-      if (l1x < l2x) then return true; end
-      if (l1x > l2x) then return false; end
-    else
-      if (l1[x] < l2[x]) then return true; end
-      if (l1[x] > l2[x]) then return false; end
-    end
--- if hunks are equals then move to another pair of hunks
-  end
-return a<b
-
-end)
-
-if (debug) then
-  print("sorted lsit of jvms")
-  for i,file in pairs(jvms) do
-    print(file)
-  end
-end
-
-latestjvm = jvms[#jvms]
-
-
-for i,file in pairs(caredFiles) do
-  local SOURCE=jvmdir.."/"..latestjvm.."/"..file
-  local DEST=jvmDestdir.."/"..currentjvm.."/"..file
-  if (debug) then
-    print("going to copy "..SOURCE)
-    print("to  "..DEST)
-  end;
-  local stat1 = posix.stat(SOURCE, "type");
   if (stat1 ~= nil) then
   if (debug) then
-    print(SOURCE.." exists")
+    print(SOURCE1 .." exists - copy-jdk-configs in transaction, using this one.")
   end;
-  local s = ""
-  local dirs = splitToTable(DEST, "[^/]+") 
-  for i,d in pairs(dirs) do
-    if (i == #dirs) then
-      break
-    end
-    s = s.."/"..d
-    local stat2 = posix.stat(s, "type");
-    if (stat2 == nil) then
-      if (debug) then
-        print(s.." does not exists, creating")
-      end;
-      posix.mkdir(s)
-    else
-      if (debug) then
-        print(s.." exists,not creating")
-      end;
-    end
-  end
--- Copy with -a to keep everything intact
-    local exe = "cp".." -ar "..SOURCE.." "..DEST
-    if (debug) then
-      print("executing "..exe)
-    end;    
-    os.execute(exe)
+  package.path = package.path .. ";" .. SOURCE1
+else 
+  if (stat2 ~= nil) then
+  if (debug) then
+    print(SOURCE2 .." exists - copy-jdk-configs alrady installed and NOT in transation. Using.")
+  end;
+  package.path = package.path .. ";" .. SOURCE2
   else
     if (debug) then
-      print(SOURCE.." does not exists")
-    end;
+      print(SOURCE1 .." does NOT exists")
+      print(SOURCE2 .." does NOT exists")
+      print("No config files will be copied")
+    end
+  return
   end
 end
+-- run contetn of included file with fake args
+arg = {"--currentjvm", "%{uniquesuffix %{nil}}", "--jvmdir", "%{_jvmdir %{nil}}", "--origname", "%{name}", "--origjavaver", "%{javaver}", "--arch", "%{_arch}"}
+require "copy_jdk_configs.lua"
 
 %post 
 %{post_script %{nil}}
@@ -1746,6 +1740,12 @@ end
 
 %postun javadoc
 %{postun_javadoc %{nil}}
+
+%post javadoc-zip
+%{post_javadoc_zip %{nil}}
+
+%postun javadoc-zip
+%{postun_javadoc_zip %{nil}}
 %endif
 
 %if %{include_debug_build} 
@@ -1778,6 +1778,12 @@ end
 
 %postun javadoc-debug
 %{postun_javadoc %{debug_suffix_unquoted}}
+
+%post javadoc-zip-debug
+%{post_javadoc_zip %{debug_suffix_unquoted}}
+
+%postun javadoc-zip-debug
+%{postun_javadoc_zip %{debug_suffix_unquoted}}
 %endif
 
 %if %{include_normal_build} 
@@ -1808,6 +1814,9 @@ end
 %files javadoc
 %{files_javadoc %{nil}}
 
+%files javadoc-zip
+%{files_javadoc_zip %{nil}}
+
 %files accessibility
 %{files_accessibility %{nil}}
 %endif
@@ -1831,100 +1840,132 @@ end
 %files javadoc-debug
 %{files_javadoc %{debug_suffix_unquoted}}
 
+%files javadoc-zip-debug
+%{files_javadoc_zip %{debug_suffix_unquoted}}
+
 %files accessibility-debug
 %{files_accessibility %{debug_suffix_unquoted}}
 %endif
 
 %changelog
-* Tue Oct 11 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.111-1.b15
-- Keep debug architecture set the same on RHEL 7.2
-- Resolves: rhbz#1381990
+* Wed Sep 14 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.102-4.b14
+- Runtime native library requirements need to match the architecture of the JDK
+- Resolves: rhbz#1375224
 
-* Mon Oct 10 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.111-1.b15
-- Bump release for rebuild.
-- Resolves: rhbz#1381990
+* Mon Sep 05 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.102-3.b14
+- Rebuild java-1.8.0-openjdk for GCC aarch64 stack epilogue code generation fix (RH1372750)
+- Resolves: rhbz#1359857
 
-* Mon Oct 10 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.111-1.b15
-- Turn debug builds on for all JIT architectures. Always AssumeMP on RHEL.
-- Resolves: rhbz#1381990
-
-* Fri Oct 07 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.111-0.b15
-- Update to aarch64-jdk8u111-b15, with AArch64 fix for S8160591.
-- Swap java.security md5sum for 7.2.z version with ECC patch.
-- Resolves: rhbz#1381990
-
-* Fri Oct 07 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.111-0.b14
-- Update to aarch64-jdk8u111-b14.
-- Add latest md5sum for java.security file due to jar signing property addition.
-- Drop S8157306 and the CORBA typo fix, both of which appear upstream in u111.
-- Add LCMS 2 patch to fix Red Hat security issue RH1367357 in the local OpenJDK copy.
-- Resolves: rhbz#1381990
-
-* Wed Aug 31 2016 Jiri Vanek <jvanek@redhat.com> - 1:1.8.0.102-1.b14
+* Wed Aug 31 2016 Jiri Vanek <jvanek@redhat.com> - 1:1.8.0.102-2.b14
 - declared check_sum_presented_in_spec and used in prep and check
 - it is checking that latest packed java.security is mentioned in listing
-- Resolves: rhbz#1368440
+- Resolves: rhbz#1295754
 
-* Tue Aug 30 2016 Jiri Vanek <jvanek@redhat.com> - 1:1.8.0.102-1.b14
-- New variable, @prefix@, needs to be substituted in tapsets (rhbz1371005)
-- Resolves: rhbz#1368440
+* Mon Aug 29 2016 Jiri Vanek <jvanek@redhat.com> - 1:1.8.0.102-2.b14
+- @prefix@ in tapsetfiles substitued by prefix as necessary to work with systemtap3 (rhbz1371005)
+- Resolves: rhbz#1295754
 
-* Tue Aug 23 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.102-0.b14
+* Thu Aug 25 2016 jvanek <jvanek@redhat.com> - 1:1.8.0.102-1.b14
+- jjs provides moved to headless
+- Resolves: rhbz#1312019
+
+* Mon Aug 08 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.102-0.b14
 - Update to aarch64-jdk8u102-b14.
 - Drop 8140620, 8148752 and 6961123, all of which appear upstream in u102.
 - Move 8159244 to 8u111 section as it only appears to be in unpublished u102 b31.
 - Move 8158260 to 8u112 section following its backport to 8u.
-- Resolves: rhbz#1368440
+- Resolves: rhbz#1359857
 
-* Tue Aug 23 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.101-5.b15
+* Wed Aug 03 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.101-9.b15
 - Update to aarch64-jdk8u101-b15.
 - Rebase SystemTap tarball on IcedTea 3.1.0 versions so as to avoid patching.
 - Drop additional hunk for 8147771 which is now applied upstream.
-- Resolves: rhbz#1368440
+- Resolves: rhbz#1359857
 
-* Tue Aug 09 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.101-4.b13
-- Fix regression in SSL debug output when no ECC provider is available.
-- Resolves: rhbz#1365618
+* Mon Aug 01 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.101-8.b13
+- Replace patch for S8162384 with upstream version. Document correctly along with SystemTap RH1204159 patch.
+- Resolves: rhbz#1358661
 
-* Mon Aug 01 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.101-4.b13
-- Add upstream patch for S8157306, documented & applied on all archs with conditional in patch
-- Resolves: rhbz#1365620
+* Mon Aug 01 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.101-8.b13
+- Replace patch for S8157306 with upstream version, documented & applied on all archs with conditional in patch
+- Resolves: rhbz#1360863
 
-* Mon Jul 11 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.101-3.b13
+* Thu Jul 28 2016 Jiri Vanek <jvanek@redhat.com> - 1:1.8.0.101-7.b13
+- added patch532 hotspot-1358661.patch - to fix performance of bimorphic inlining may be bypassed by type speculation
+- rhbz1358661
+- added patch301 bz1204159_java8.patch - to fix systemtap on multiple jdks
+- rhbz1204159
+- added patch531 hotspot-8157306.changeset - to fix rare NPE injavac on aarch64
+- rhbz1360863
+- added all virtual provides of java-devel
+- Resolves: rhbz#1216018
+
+* Tue Jul 12 2016 Jiri Vanek <jvanek@redhat.com> - 1:1.8.0.101-5.b13
+- added Provides: /usr/bin/jjs
+- Resolves: rhbz#1312019
+
+* Mon Jul 11 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.101-4.b13
 - Replace bad 8159244 patch from upstream 8u with fresh backport from OpenJDK 9.
-- Resolves: rhbz#1350036
+- Resolves: rhbz#1335322
 
-* Sun Jul 10 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.101-2.b13
+* Sun Jul 10 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.101-3.b13
 - Add missing hunk from 8147771, missed due to inclusion of unneeded 8138811
-- Resolves: rhbz#1350036
+- Resolves: rhbz#1350037
 
-* Mon Jul 04 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.101-1.b13
+* Mon Jul 04 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.101-2.b13
 - Add workaround for a typo in the CORBA security fix, 8079718
-- Resolves: rhbz#1350036
+- Resolves: rhbz#1350037
 
-* Fri Jul 01 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.101-0.b13
+* Mon Jul 04 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.101-2.b13
+- Fix regression in SSL debug output when no ECC provider is available.
+- Resolves: rhbz#1346460
+
+* Fri Jul 01 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.101-1.b13
 - Update to u101b13.
-- Backport REPOS option in generate_source_tarball.sh
+- Document REPOS option in generate_source_tarball.sh
 - Drop a leading zero from the priority as the update version is now three digits
-- Resolves: rhbz#1350036
+- Resolves: rhbz#1350037
 
-* Fri Jul 01 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.92-0.b14
+* Fri Jul 01 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.92-9.b14
 - Add additional fixes (S6260348, S8159244) for u92 update.
-- Resolves: rhbz#1350036
+- Add bug ID to Javadoc patch.
+- Resolves: rhbz#1335322
 
-* Fri Jul 01 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.92-0.b14
+* Tue Jun 21 2016 Jiri Vanek <jvanek@redhat.com> - 1:1.8.0.92-7.b14
+- family restricted by arch
+- Resolves: rhbz#1296442
+- Resolves: rhbz#1296414
+
+* Mon Jun 20 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.92-6.b14
 - Update ppc64le fix with upstream version, S8158260.
-- Resolves: rhbz#1350036
+- Resolves: rhbz#1341258
 
-* Fri Jul 01 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.92-0.b14
+* Tue Jun 07 2016 Jiri Vanek <jvanek@redhat.com> - 1:1.8.0.92-5.b14
+- added --family option with chkconfig version full dependence
+- added nss restricting requires
+- added zipped javadoc subpackage
+- extracted lua scripts
+- Resolves: rhbz#1296442
+- Resolves: rhbz#1296414
+
+* Tue Jun 07 2016 Jiri Vanek <jvanek@redhat.com> - 1:1.8.0.92-4.b14
+- added requires for copy-jdk-configs, to help with https://projects.engineering.redhat.com/browse/RCM-3654
+- Resolves: rhbz#1296442
+
+* Thu Jun 02 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.92-3.b14
+- Forwardport SSL fix to only report curves supported by NSS.
+- Resolves: rhbz#1245810
+
+* Thu Jun 02 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.92-3.b14
 - Add fix for ppc64le crash due to illegal instruction.
-- Resolves: rhbz#1350036
+- Resolves: rhbz#1341258
 
-* Fri Jul 01 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.92-0.b14
-- Add backport for S8148752.
-- Resolves: rhbz#1350036
+* Wed Jun 01 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.92-2.b14
+- Add fix for PKCS#10 output regression, adding -systemlineendings option.
+- Move S8150954/RH1176206/PR2866 fix to correct section, as not in 9 yet.
+- Resolves: rhbz#1337583
 
-* Fri Jul 01 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.92-0.b14
+* Thu May 26 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.92-1.b14
 - Update to u92b14.
 - Remove upstreamed patches for AArch64 byte behaviour and template issue.
 - Remove upstreamed patches for Zero build failures 8087120 & 8143855.
@@ -1932,90 +1973,233 @@ end
 - Add upstreamed patch 6961123 from u102 to fix application name in GNOME Shell.
 - Add upstreamed patches 8044762 & 8049226 from u112 to fix JDI issues.
 - Regenerate java-1.8.0-openjdk-rh1191652-root.patch against u92
-- Replace PR2974/RH1343832 patch with u92 version used in IcedTea 3.
-- Resolves: rhbz#1350036
+- Resolves: rhbz#1335322
 
-* Wed Jun 01 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.91-1.b14
-- Add fix for PKCS#10 output regression, adding -systemlineendings option.
-- Resolves: rhbz#1343832
+* Fri May 13 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.91-3.b14
+- Add backport for S8148752.
+- Resolves: rhbz#1330188
 
-* Tue Apr 12 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.91-0.b14
+* Fri Apr 22 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.91-2.b14
+- Add fix for PR2934 / RH1329342
+- Re-enable ECDSA test which now passes.
+- Resolves: rhbz#1245810
+
+* Tue Apr 12 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.91-1.b14
+- Roll back release number as release 1 never succeeded, even with tests disabled.
+- Resolves: rhbz#1325423
+
+* Tue Apr 12 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.91-1.b14
 - Add additional fix to Zero patch to properly handle result on 64-bit big-endian
-- Resolves: rhbz#1325422
+- Revert debugging options (aarch64 back to JIT, product build, no -Wno-error)
+- Enable full bootstrap on all architectures to check we are good to go.
+- Resolves: rhbz#1325423
 
-* Tue Apr 12 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.91-0.b14
+* Tue Apr 12 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.91-1.b14
+- Turn tests back on or build will not fail.
+- Resolves: rhbz#1325423
+
+* Tue Apr 12 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.91-1.b14
+- Temporarily remove power64 from JIT arches to see if endian issue appears on Zero.
+- Resolves: rhbz#1325423
+
+* Tue Apr 12 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.91-1.b14
+- Turn off Java-based checks in a vain attempt to get a complete build.
+- Resolves: rhbz#1325423
+
+* Tue Apr 12 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.91-1.b14
+- Turn off -Werror so s390 can build in slowdebug mode.
+- Add fix for formatting issue found by previous s390 build.
+- Resolves: rhbz#1325423
+
+* Tue Apr 12 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.91-1.b14
 - Revert settings to production defaults so we can at least get a build.
-- Resolves: rhbz#1325422
-
-* Tue Apr 12 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.91-0.b14
 - Switch to a slowdebug build to try and unearth remaining issue on s390x.
-- Resolves: rhbz#1325422
+- Resolves: rhbz#1325423
 
-* Mon Apr 11 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.91-0.b14
-- Add missing comma in 8132051 patch.
-- Resolves: rhbz#1325422
+* Mon Apr 11 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.91-1.b14
+- Disable ECDSA test for now until failure on RHEL 7 is fixed.
+- Resolves: rhbz#1325423
 
-* Mon Apr 11 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.91-0.b14
+* Mon Apr 11 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.91-1.b14
 - Add 8132051 port to Zero.
 - Turn on bootstrap build for all to ensure we are now good to go.
-- Resolves: rhbz#1325422
+- Resolves: rhbz#1325423
 
-* Mon Apr 11 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.91-0.b14
+* Mon Apr 11 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.91-1.b14
 - Add 8132051 port to AArch64.
-- Resolves: rhbz#1325422
+- Resolves: rhbz#1325423
 
-* Mon Apr 11 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.91-0.b14
+* Mon Apr 11 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.91-1.b14
 - Enable a full bootstrap on JIT archs. Full build held back by Zero archs anyway.
-- Resolves: rhbz#1325422
+- Resolves: rhbz#1325423
 
-* Sun Apr 10 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.91-0.b14
+* Sun Apr 10 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.91-1.b14
+- Use basename of test file to avoid misinterpretation of full path as a package
+- Resolves: rhbz#1325423
+
+* Sun Apr 10 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.91-1.b14
 - Update to u91b14.
-- Resolves: rhbz#1325422
+- Resolves: rhbz#1325423
 
-* Wed Mar 23 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.77-0.b03
-- Remove what remains of the SunEC sources in the remove-intree-libraries script.
-- Resolves: rhbz#1320664
+* Thu Mar 31 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.77-3.b03
+- Fix typo in test invocation.
+- Resolves: rhbz#1245810
+
+* Thu Mar 31 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.77-3.b03
+- Add ECDSA test to ensure ECC is working.
+- Resolves: rhbz#1245810
+
+* Wed Mar 30 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.77-2.b03
+- Avoid WithSeed versions of NSS functions as they do not fully process the seed
+- List current java.security md5sum so that java.security is replaced and ECC gets enabled.
+- Resolves: rhbz#1245810
+
+* Wed Mar 23 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.77-1.b03
+- Bump release so 7.3 stays greater than 7.2.z
+- Resolves: rhbz#1320665
 
 * Wed Mar 23 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.77-0.b03
 - Update to u77b03.
-- Drop 8146566 which is applied upstream.
-- Replace s390 Java options patch with general version from IcedTea.
-- Apply s390 patches unconditionally to avoid arch-specific patch failures.
-- Remove fragment of s390 size_t patch that unnecessarily removes a cast, breaking ppc64le.
-- Remove aarch64-specific suffix as update/build version are now the same as for other archs.
-- Only use z format specifier on s390, not s390x.
-- Adjust tarball generation script to allow ecc_impl.h to be included.
-- Correct spelling mistakes in tarball generation script.
-- Synchronise minor changes from Fedora.
+- Resolves: rhbz#1320665
+
+* Thu Mar 03 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.72-13.b16
+- When using a compositing WM, the overlay window should be used, not the root window.
+- Resolves: rhbz#1176206
+
+* Mon Feb 29 2016 Omair Majid <omajid@redhat.com> - 1:1.8.0.72-12.b15
 - Use a simple backport for PR2462/8074839.
 - Don't backport the crc check for pack.gz. It's not tested well upstream.
-- Resolves: rhbz#1320664
+- Resolves: rhbz#1307108
 
-* Fri Jan 15 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.71-2.b15
+* Mon Feb 29 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.72-5.b16
+- Fix regression introduced on s390 by large code cache change.
+- Resolves: rhbz#1307108
+
+* Mon Feb 29 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.72-5.b16
+- Update to u72b16.
+- Drop 8147805 and jvm.cfg fix which are applied upstream.
+- Resolves: rhbz#1307108
+
+* Wed Feb 24 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.72-4.b15
+- Add patches to allow the SunEC provider to be built with the system NSS install.
+- Re-generate source tarball so it includes ecc_impl.h.
+- Adjust tarball generation script to allow ecc_impl.h to be included.
+- Bring over NSS changes from java-1.7.0-openjdk spec file (NSS_CFLAGS/NSS_LIBS)
+- Remove patch which disables the SunEC provider as it is now usable.
+- Correct spelling mistakes in tarball generation script.
+- Resolves: rhbz#1245810
+
+* Wed Feb 24 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.72-4.b15
+- Move completely unrelated AArch64 gcc 6 patch into separate file.
+- Resolves: rhbz#1300630
+
+* Tue Feb 23 2016 jvanek <jvanek@redhat.com> - 1:1.8.0.72-3.b15
+- returning accidentlay removed hunk from renamed and so wrongly merged remove_aarch64_jvm.cfg_divergence.patch
+- Resolves: rhbz#1300630
+
+* Mon Feb 22 2016 jvanek <jvanek@redhat.com> - 1:1.8.0.72-2.b15
+- sync from fedora
+- Resolves: rhbz#1300630
+
+* Fri Feb 19 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.72-1.b15
+- Actually add the patch...
+- Resolves: rhbz#1300630
+
+* Fri Feb 19 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.72-1.b15
+- Add backport of 8147805: aarch64: C1 segmentation fault due to inline Unsafe.getAndSetObject
+- Resolves: rhbz#1300630
+
+* Thu Feb 18 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.72-0.b15
+- Remove unnecessary AArch64 port divergence on parsing jvm.cfg, broken by 9399aa7ef558
+- Resolves: rhbz#1307108
+
+* Thu Feb 18 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.72-0.b15
+- Only use z format specifier on s390, not s390x.
+- Resolves: rhbz#1307108
+
+* Wed Feb 17 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.72-0.b15
+- Remove fragment of s390 size_t patch that unnecessarily removes a cast, breaking ppc64le.
+- Remove aarch64-specific suffix as update/build version are now the same as for other archs.
+- Resolves: rhbz#1307108
+
+* Wed Feb 17 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.72-0.b15
+- Replace s390 Java options patch with general version from IcedTea.
+- Apply s390 patches unconditionally to avoid arch-specific patch failures.
+- Resolves: rhbz#1307108
+
+* Tue Feb 16 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.72-0.b15
+- Update to u72b15.
+- Drop 8146566 which is applied upstream.
+- Resolves: rhbz#1307108
+
+* Tue Feb 09 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.71-6.b15
+- Define EXTRA_CPP_FLAGS again, after it was removed in the fix for 1146897.
+- Resolves: rhbz#1146897
+
+* Fri Feb 05 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.71-5.b15
+- Backport S8148351: Only display resolved symlink for compiler, do not change path
+- Resolves: rhbz#1256464
+
+* Thu Feb 04 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.71-4.b15
+- Resetting bootstrap after successful build.
+- Resolves: rhbz#1146897
+
+* Wed Feb 03 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.71-4.b15
+- Remove -fno-tree-vectorize now a GCC is available with this bug fixed.
+- Add build requirement on a GCC with working tree vectorization.
+- Enable bootstrap temporarily to ensure the JDK is functional.
+- Resolves: rhbz#1146897
+
+* Fri Jan 15 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.71-3.b15
 - Add md5sum for previous java.security file so it gets updated.
-- Resolves: rhbz#1295753
+- Resolves: rhbz#1295754
 
-* Thu Jan 14 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.71-1.b15
+* Thu Jan 14 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.71-2.b15
 - Restore upstream version of system LCMS patch removed by 'sync with Fedora'
 - Add patch to turn off strict overflow on IndicRearrangementProcessor{,2}.cpp
-- Resolves: rhbz#1295753
+- Resolves: rhbz#1295754
 
-* Wed Jan 13 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.71-0.b15
-- January 2016 security update to u71b15.
+* Wed Jan 13 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.71-1.b15
+- Change correct specifier in src/share/vm/gc_implementation/g1/g1StringDedupTable.cpp
+- Resolves: rhbz#1295754
+
+* Wed Jan 13 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.71-1.b15
+- Change correct specifier in src/share/vm/memory/blockOffsetTable.cpp
+- Resolves: rhbz#1295754
+
+* Wed Jan 13 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.71-1.b15
+- Make bootstrap build optional and turn it off by default.
+- Fix remaining warnings in s390 fix and re-enable -Werror
+- Resolves: rhbz#1295754
+
+* Wed Jan 13 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.71-1.b15
+- Add additional fixes for s390 warnings in arguments.cpp
+- Temporarily turn off -Werror on s390 to make progress
+- Resolves: rhbz#1295754
+
+* Wed Jan 13 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.71-1.b15
+- Actually apply the S390 fix...
+- Resolves: rhbz#1295754
+
+* Wed Jan 13 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.71-1.b15
+- Turn off additional CFLAGS/LDFLAGS on AArch64 as bootstrapping failed.
+- Add patch for size_t formatting on s390 as size_t != intptr_t there.
+- Resolves: rhbz#1295754
+
+* Tue Jan 12 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.71-1.b15
+- October 2015 security update to u71b15.
 - Improve verbosity and helpfulness of tarball generation script.
 - Remove RH1290936 workaround as RHEL does not have the hardened flags nor ARM32.
 - Update patch documentation using version originally written for Fedora.
 - Drop prelink requirement as we no longer use execstack.
 - Drop ifdefbugfix patch as this is fixed upstream.
-- Provide optional boostrap build and turn it off by default.
-- Turn off additional CFLAGS/LDFLAGS on AArch64 as bootstrapping failed.
-- Add patch for size_t formatting on s390 as size_t != intptr_t there.
-- Resolves: rhbz#1295753
+- Temporarily enable a full bootcycle to ensure flag changes don't break anything.
+- Resolves: rhbz#1295754
 
 * Tue Jan 12 2016 Jiri Vanek <jvanek@redhat.com> - 1:1.8.0.65-4.b17
 - moved to integration forest 
 - sync with fedora (all but extracted luas and family)
-- Resolves: rhbz#1295753
+- Resolves: rhbz#1295754
 
 * Mon Oct 19 2015 Jiri Vanek <jvanek@redhat.com> - 1:1.8.0.65-3.b17
 - bumped release X.el7_1 is obviously > X.el7 :-/

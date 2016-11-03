@@ -5,7 +5,6 @@ JPEG_SRC=jdk8/jdk/src/share/native/sun/awt/image/jpeg
 GIF_SRC=jdk8/jdk/src/share/native/sun/awt/giflib
 PNG_SRC=jdk8/jdk/src/share/native/sun/awt/libpng
 LCMS_SRC=jdk8/jdk/src/share/native/sun/java2d/cmm/lcms
-SUNEC_SRC=jdk8/jdk/src/share/native/sun/security/ec/impl
 
 echo "Removing built-in libs (they will be linked)"
 
@@ -129,10 +128,3 @@ rm -vf ${LCMS_SRC}/lcms2.h
 rm -vf ${LCMS_SRC}/lcms2_internal.h
 rm -vf ${LCMS_SRC}/lcms2_plugin.h
 fi
-
-echo "Removing SunEC sources"
-if [ ! -d ${SUNEC_SRC} ]; then
-	echo "${SUNEC_SRC} does not exist. Refusing to proceed."
-	exit 1
-fi	
-rm -rvf ${SUNEC_SRC}
