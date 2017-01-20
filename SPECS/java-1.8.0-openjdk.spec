@@ -157,7 +157,7 @@
 # note, following three variables are sedded from update_sources if used correctly. Hardcode them rather there.
 %global project         aarch64-port
 %global repo            jdk8u
-%global revision        aarch64-jdk8u111-b15
+%global revision        aarch64-jdk8u121-b13
 # eg # jdk8u60-b27 -> jdk8u60 or # aarch64-jdk8u60-b27 -> aarch64-jdk8u60  (dont forget spec escape % by %%)
 %global whole_update    %(VERSION=%{revision}; echo ${VERSION%%-*})
 # eg  jdk8u60 -> 60 or aarch64-jdk8u60 -> 60
@@ -242,7 +242,9 @@ if [ "$1" -gt 1 ]; then
        "${sum}" = '321342219bb130d238ff144b9e5dbfc1' -o \\
        "${sum}" = '134a37a84983b620f4d8d51a550c0c38' -o \\
        "${sum}" = '5ea976e209d0d0b5b6ab148416123e02' -o \\
-       "${sum}" = '5ab4c77cf14fbd7f7ee6f51a7a73d88c' ]; then
+       "${sum}" = '5ab4c77cf14fbd7f7ee6f51a7a73d88c' -o \\
+       "${sum}" = 'b727442b4ac0e3b8a26ec9741ad463e5' -o \\
+       "${sum}" = 'a59c6d96aeae1303fb8ba85e97588e9d' ]; then
     if [ -f "${javasecurity}.rpmnew" ]; then
       mv -f "${javasecurity}.rpmnew" "${javasecurity}"
     fi
@@ -782,7 +784,7 @@ OrderWithRequires: %{name}-headless%1 = %{epoch}:%{version}-%{release}
 
 Name:    java-%{javaver}-%{origin}
 Version: %{javaver}.%{updatever}
-Release: 2.%{buildver}%{?dist}
+Release: 0.%{buildver}%{?dist}
 # java-1.5.0-ibm from jpackage.org set Epoch to 1 for unknown reasons,
 # and this change was brought into RHEL-4.  java-1.5.0-ibm packages
 # also included the epoch in their virtual provides.  This created a
@@ -802,7 +804,7 @@ URL:      http://openjdk.java.net/
 
 # aarch64-port now contains integration forest of both aarch64 and normal jdk
 # Source from upstream OpenJDK8 project. To regenerate, use
-# VERSION=aarch64-jdk8u111-b15 FILE_NAME_ROOT=aarch64-port-jdk8u-${VERSION}
+# VERSION=aarch64-jdk8u121-b13 FILE_NAME_ROOT=aarch64-port-jdk8u-${VERSION}
 # REPO_ROOT=<path to checked-out repository> generate_source_tarball.sh
 # where the source is obtained from http://hg.openjdk.java.net/%%{project}/%%{repo}
 Source0: %{project}-%{repo}-%{revision}.tar.xz
@@ -908,20 +910,6 @@ Patch526: 6260348-pr3066.patch
 # S8162384, PR3122, RH1358661: Performance regression: bimorphic inlining may be bypassed by type speculation
 Patch532: 8162384-pr3122-rh1358661.patch
 
-# Patches upstream and appearing in 8u111
-# S8159244, PR3074: Partially initialized string object created by C2's string concat optimization may escape
-Patch527: 8159244-pr3074.patch
-
-# Patches upstream and appearing in 8u112
-# S8044762, PR2960: com/sun/jdi/OptionTest.java test time out
-Patch521: 8044762-pr2960.patch
-# S8049226, PR2960: com/sun/jdi/OptionTest.java test times out again
-Patch522: 8049226-pr2960.patch
-# 8154210: Zero: Better byte behaviour
-Patch606: 8154210.patch
-# S8158260, PR2991, RH1341258: JVM on PPC64 LE crashes due to an illegal instruction in JITed code
-Patch524: 8158260-pr2991-rh1341258.patch
-
 # Patches ineligible for 8u
 # 8043805: Allow using a system-installed libjpeg
 Patch201: system-libjpeg.patch
@@ -961,7 +949,13 @@ BuildRequires: nss-devel
 BuildRequires: pkgconfig
 BuildRequires: xorg-x11-proto-devel
 BuildRequires: zip
+# Use OpenJDK 7 where available (on RHEL) to avoid
+# having to use the rhel-7.x-java-unsafe-candidate hack
+%if 0%{?rhel}
+BuildRequires: java-1.7.0-openjdk-devel
+%else
 BuildRequires: java-1.8.0-openjdk-devel
+%endif
 # Zero-assembler build requirement.
 %ifnarch %{jit_arches}
 BuildRequires: libffi-devel
@@ -1223,10 +1217,8 @@ sh %{SOURCE12}
 %patch103
 
 # ppc64le fixes
-%patch524
 
 # Zero fixes.
-%patch606
 
 %patch603
 %patch601
@@ -1247,12 +1239,9 @@ sh %{SOURCE12}
 %patch517
 %patch518
 %patch400
-%patch521
-%patch522
 %patch523
 %patch525
 %patch526
-%patch527
 %patch528
 %patch532
 %patch533
@@ -1854,6 +1843,31 @@ require "copy_jdk_configs.lua"
 %endif
 
 %changelog
+* Mon Jan 16 2017 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.121-0.b13
+- Update to aarch64-jdk8u121-b13.
+- Add MD5 checksum for the new java.security file (EC < 224, DSA < 1024 restricted)
+- Update PR1834/RH1022017 fix to reduce curves reported by SSL to apply against u121.
+- Resolves: rhbz#1410612
+
+* Sun Jan 15 2017 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.112-0.b16
+- Update to aarch64-jdk8u112-b16.
+- Drop upstreamed patches for 8044762, 8049226, 8154210, 8158260 and 8160122.
+- Re-generate size_t and key size (RH1163501) patches against u112.
+- Resolves: rhbz#1410612
+
+* Thu Jan 12 2017 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.111-4.b18
+- Use java-1.7.0-openjdk to bootstrap on RHEL to allow us to use main build target
+- Resolves: rhbz#1410612
+
+* Mon Jan 09 2017 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.111-4.b18
+- Update to aarch64-jdk8u111-b18, synced with upstream u111, S8170873 and new AArch64 fixes
+- Replace our correct version of 8159244 with the amendment to the 8u version from 8160122.
+- Resolves: rhbz#1410612
+
+* Mon Nov 07 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.111-3.b15
+- Add MD5 checksum from RHEL 7.2 security update so the 7.3 one overwrites it.
+- Resolves: rhbz#1382736
+
 * Mon Oct 10 2016 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.111-2.b15
 - Turn debug builds on for all JIT architectures. Always AssumeMP on RHEL.
 - Resolves: rhbz#1382736
