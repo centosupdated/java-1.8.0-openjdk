@@ -157,7 +157,7 @@
 # note, following three variables are sedded from update_sources if used correctly. Hardcode them rather there.
 %global project         aarch64-port
 %global repo            jdk8u
-%global revision        aarch64-jdk8u131-b12
+%global revision        aarch64-jdk8u141-b16
 # eg # jdk8u60-b27 -> jdk8u60 or # aarch64-jdk8u60-b27 -> aarch64-jdk8u60  (dont forget spec escape % by %%)
 %global whole_update    %(VERSION=%{revision}; echo ${VERSION%%-*})
 # eg  jdk8u60 -> 60 or aarch64-jdk8u60 -> 60
@@ -245,7 +245,8 @@ if [ "$1" -gt 1 ]; then
        "${sum}" = '5ab4c77cf14fbd7f7ee6f51a7a73d88c' -o \\
        "${sum}" = 'b727442b4ac0e3b8a26ec9741ad463e5' -o \\
        "${sum}" = 'a59c6d96aeae1303fb8ba85e97588e9d' -o \\
-       "${sum}" = '3cd782982a47aa06399f5258ede65577' ]; then
+       "${sum}" = '3cd782982a47aa06399f5258ede65577' -o \\
+       "${sum}" = 'f87e2b039e6d5a6b34c451e4f9f18dfb' ]; then
     if [ -f "${javasecurity}.rpmnew" ]; then
       mv -f "${javasecurity}.rpmnew" "${javasecurity}"
     fi
@@ -785,7 +786,7 @@ OrderWithRequires: %{name}-headless%1 = %{epoch}:%{version}-%{release}
 
 Name:    java-%{javaver}-%{origin}
 Version: %{javaver}.%{updatever}
-Release: 3.%{buildver}%{?dist}
+Release: 1.%{buildver}%{?dist}
 # java-1.5.0-ibm from jpackage.org set Epoch to 1 for unknown reasons,
 # and this change was brought into RHEL-4.  java-1.5.0-ibm packages
 # also included the epoch in their virtual provides.  This created a
@@ -908,30 +909,20 @@ Patch507: pr2842-02.patch
 Patch400: 8154313.patch
 # S6260348, PR3066: GTK+ L&F JTextComponent not respecting desktop caret blink rate
 Patch526: 6260348-pr3066.patch
-
-# Patches upstream and appearing in 8u131
-# 6515172, PR3346: Runtime.availableProcessors() ignores Linux taskset command
-Patch542: 6515172-pr3346.patch
+# 8181419, PR3413, RH1463144: Race in jdwp invoker handling may lead to crashes or invalid results
+Patch553: 8181419-pr3413-rh1463144.patch
 
 # Patches upstream and appearing in 8u152
 # 8153711, PR3313, RH1284948: [REDO] JDWP: Memory Leak: GlobalRefs never deleted when processing invokeMethod command
 Patch535: 8153711-pr3313-rh1284948.patch
-# 8144566, PR3352: Custom HostnameVerifier disables SNI extension
-Patch544: 8144566-pr3352.patch
-# 8155049, PR3352: New tests from 8144566 fail with "No expected Server Name Indication"
-Patch545: 8155049-pr3352.patch
 # 8162384, PR3122, RH1358661: Performance regression: bimorphic inlining may be bypassed by type speculation
 Patch532: 8162384-pr3122-rh1358661.patch
-# 8165231, RH1437545: java.nio.Bits.unaligned() doesn't return true on ppc
-Patch546: 8165231-rh1437545.patch
 # 8173941, PR3326: SA does not work if executable is DSO
 Patch547: 8173941-pr3326.patch
-# 8174164, PR3334, RH1417266: SafePointNode::_replaced_nodes breaks with irreducible loops"
-Patch537: 8174164-pr3334-rh1417266.patch
-# 8174729, PR3336, RH1420518: Race Condition in java.lang.reflect.WeakCache
-Patch548: 8174729-pr3336-rh1420518.patch
-# 8175097, PR3334, RH1417266: [TESTBUG] 8174164 fix missed the test
-Patch549: 8175097-pr3334-rh1417266.patch
+# 8179084, PR3409, RH1455694: HotSpot VM fails to start when AggressiveHeap is set
+Patch552: 8179084-pr3409-rh1455694.patch
+# 8175887, PR3415: C1 value numbering handling of Unsafe.get*Volatile is incorrect
+Patch554: 8175887-pr3415.patch
 
 # Patches ineligible for 8u
 # 8043805: Allow using a system-installed libjpeg
@@ -1269,14 +1260,10 @@ sh %{SOURCE12}
 %patch528
 %patch532
 %patch535
-%patch537
-%patch542
-%patch544
-%patch545
-%patch546
 %patch547
-%patch548
-%patch549
+%patch552
+%patch553
+%patch554
 
 # RPM-only fixes
 %patch525
@@ -1879,6 +1866,23 @@ require "copy_jdk_configs.lua"
 %endif
 
 %changelog
+* Fri Jul 14 2017 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.141-1.b16
+- Update to aarch64-jdk8u141-b16.
+- Revert change to remove-intree-libraries.sh following backout of 8173207
+- Resolves: rhbz#1466509
+
+* Wed Jul 05 2017 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.141-0.b15
+- Update to aarch64-jdk8u141-b15.
+- Update location of OpenJDK system library source code in remove-intree-libraries.sh
+- Drop upstreamed patches for 6515172, 8144566, 8155049, 8165231, 8174164, 8174729 and 8175097.
+- Update PR1983, PR2899 and PR2934 (SunEC + system NSS) to accomodate 8175110.
+- Add MD5 checksum for the new java.security file (SHA1 disabled for server-side certificates in jdkCA)
+- Resolves: rhbz#1466509
+
+* Wed Jul 05 2017 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.131-4.b12
+- Add backports from 8u152 (8179084/RH1455694, 8181419/RH1463144, 8175887) ahead of July CPU.
+- Resolves: rhbz#1466509
+
 * Thu Apr 27 2017 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.131-3.b12
 - Update to aarch64-jdk8u131-b12 and aarch64-shenandoah-jdk8u131-b12 for AArch64 8168699 fix
 - Resolves: rhbz#1449258
