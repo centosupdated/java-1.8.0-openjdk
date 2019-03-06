@@ -1544,6 +1544,9 @@ EXTRA_CPP_FLAGS="%ourcppflags"
 # fix rpmlint warnings
 EXTRA_CFLAGS="$EXTRA_CFLAGS -fno-strict-aliasing"
 %endif
+%ifarch %{arm}
+EXTRA_CFLAGS="$EXTRA_CFLAGS -Wno-nonnull"
+%endif
 export EXTRA_CFLAGS
 
 (cd %{top_level_dir_name}/common/autoconf
