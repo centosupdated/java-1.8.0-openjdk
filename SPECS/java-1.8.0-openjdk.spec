@@ -244,7 +244,7 @@
 %global updatever       %(VERSION=%{whole_update}; echo ${VERSION##*u})
 # eg jdk8u60-b27 -> b27
 %global buildver        %(VERSION=%{version_tag}; echo ${VERSION##*-})
-%global rpmrelease      1
+%global rpmrelease      3
 # Define milestone (EA for pre-releases, GA ("fcs") for releases)
 # Release will be (where N is usually a number starting at 1):
 # - 0.N%%{?extraver}%%{?dist} for EA releases,
@@ -1142,6 +1142,8 @@ Patch1001: rh1655466-global_crypto_and_fips.patch
 Patch1002: rh1760838-fips_default_keystore_type.patch
 # RH1582504: Use RSA as default for keytool, as DSA is disabled in all crypto policies except LEGACY
 Patch1003: rh1582504-rsa_default_for_keytool.patch
+# JDK-8223482, RH1860965: Unsupported ciphersuites may be offered by a TLS client
+Patch1004: jdk8223482-rh1860965-tls_offers_unsupported_ciphers.patch
 
 #############################################
 #
@@ -1228,6 +1230,9 @@ Patch204: jdk8042159-allow_using_system_installed_lcms2-jdk.patch
 Patch579: jdk8165996-pr3506-rh1760437-nss_sqlite_db.patch
 # JDK-8195607, PR3776, RH1760437: sun/security/pkcs11/Secmod/TestNssDbSqlite.java failed with "NSS initialization failed" on NSS 3.34.1
 Patch580: jdk8195607-pr3776-rh1760437-nss_sqlite_db_config.patch
+# JDK-8251117, RH1860990: Cannot check P11Key size in P11Cipher and P11AEADCipher
+# RPM version excludes changes to P11AEADCipher as JDK-8080462 is not yet in 8u
+Patch581: jdk8251117-rh1860990-pkcs11_key_length.patch
 
 #############################################
 #
@@ -1658,6 +1663,7 @@ sh %{SOURCE12}
 %patch577
 %patch579
 %patch580
+%patch581
 
 # RPM-only fixes
 %patch539
@@ -1665,6 +1671,7 @@ sh %{SOURCE12}
 %patch1001
 %patch1002
 %patch1003
+%patch1004
 
 # RHEL-only patches
 %if ! 0%{?fedora} && 0%{?rhel} <= 7
@@ -2350,6 +2357,14 @@ require "copy_jdk_configs.lua"
 %endif
 
 %changelog
+* Tue Aug 25 2020 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.265.b01-3
+- Add backport of JDK-8251117 to allow key length to be retrieved from PKCS#11 FIPS keys
+- Resolves: rhbz#1860993
+
+* Tue Aug 25 2020 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.265.b01-2
+- Add backport of JDK-8223482 so PKCS#11 FIPS provider does not offer unsupported ciphers.
+- Resolves: rhbz#1860965
+
 * Mon Jul 27 2020 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.265.b01-1
 - Update to aarch64-shenandoah-jdk8u265-b01.
 - Update release notes for 8u265 release.
