@@ -249,7 +249,7 @@
 # note, following three variables are sedded from update_sources if used correctly. Hardcode them rather there.
 %global shenandoah_project	aarch64-port
 %global shenandoah_repo		jdk8u-shenandoah
-%global shenandoah_revision    	aarch64-shenandoah-jdk8u272-b10
+%global shenandoah_revision    	aarch64-shenandoah-jdk8u275-b01
 # Define old aarch64/jdk8u tree variables for compatibility
 %global project         %{shenandoah_project}
 %global repo            %{shenandoah_repo}
@@ -265,7 +265,7 @@
 %global updatever       %(VERSION=%{whole_update}; echo ${VERSION##*u})
 # eg jdk8u60-b27 -> b27
 %global buildver        %(VERSION=%{version_tag}; echo ${VERSION##*-})
-%global rpmrelease      3
+%global rpmrelease      1
 # Define milestone (EA for pre-releases, GA ("fcs") for releases)
 # Release will be (where N is usually a number starting at 1):
 # - 0.N%%{?extraver}%%{?dist} for EA releases,
@@ -1266,8 +1266,6 @@ Patch580: jdk8195607-pr3776-rh1760437-nss_sqlite_db_config.patch
 Patch13: jdk8254177-tzdata2020b.patch
 # JDK-8215727, RH1889532: Restore JFR thread sampler loop to old / previous behavior
 Patch14: jdk8215727-rh1889532-restore_jfr_thread_sampler_loop.patch
-# JDK-8236512, RH1889414: PKCS11 Connection closed after Cipher.doFinal and NoPadding
-Patch15: jdk8236512-rh1889414-pkcs11_incorrrect_session_closure.patch
 
 #############################################
 #
@@ -1691,7 +1689,6 @@ sh %{SOURCE12}
 %patch540
 %patch13
 %patch14
-%patch15
 
 # RPM-only fixes
 %patch1000
@@ -2401,6 +2398,17 @@ require "copy_jdk_configs.lua"
 %endif
 
 %changelog
+* Fri Nov 06 2020 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.275.b01-1
+- Update to aarch64-shenandoah-jdk8u275-b01 (GA)
+- Update release notes for 8u275.
+- Remove JDK-8223940/RH1892216 backport now included in upstream 8u275.
+- Remove JDK-8236512/RH1889414 backport now included in upstream 8u275.
+- Resolves: rhbz#1895060
+
+* Fri Oct 30 2020 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.272.b10-4
+- Add backport of JDK-8223940: "Private key not supported by chosen signature algorithm" to handle lack of provider RSAPSS support
+- Resolves: rhbz#1892216
+
 * Wed Oct 21 2020 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.272.b10-3
 - Add backport of JDK-8236512 to correct use of killSession
 - Resolves: rhbz#1889414
