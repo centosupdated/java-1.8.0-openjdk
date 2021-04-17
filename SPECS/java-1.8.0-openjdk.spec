@@ -250,7 +250,7 @@
 # note, following three variables are sedded from update_sources if used correctly. Hardcode them rather there.
 %global shenandoah_project	aarch64-port
 %global shenandoah_repo		jdk8u-shenandoah
-%global shenandoah_revision    	aarch64-shenandoah-jdk8u292-b01
+%global shenandoah_revision    	aarch64-shenandoah-jdk8u292-b04
 # Define old aarch64/jdk8u tree variables for compatibility
 %global project         %{shenandoah_project}
 %global repo            %{shenandoah_repo}
@@ -1209,8 +1209,6 @@ Patch539: pr2888-openjdk_should_check_for_system_cacerts_database_eg_etc_pki_jav
 Patch400: pr3183-rh1340845-support_fedora_rhel_system_crypto_policy.patch
 # PR3655: Allow use of system crypto policy to be disabled by the user
 Patch401: pr3655-toggle_system_crypto_policy.patch
-# RH1868759: FIPS: Ciphers remain in broken state (unusable), after being supplied with wrongly sized buffer
-Patch540: rh1868759-pkcs11_cancel_on_failure.patch
 # enable build of speculative store bypass hardened alt-java
 Patch600: rh1750419-redhat_alt_java.patch
 
@@ -1680,7 +1678,6 @@ sh %{SOURCE12}
 %patch574
 %patch580
 %patch539
-%patch540
 
 # RPM-only fixes
 %patch600
@@ -2389,6 +2386,22 @@ require "copy_jdk_configs.lua"
 %endif
 
 %changelog
+* Fri Apr 09 2021 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.292.b04-0.2.ea
+- Update to aarch64-shenandoah-jdk8u292-b04 (EA)
+- Update release notes for 8u292-b04.
+- Resolves: rhbz#1942306
+
+* Fri Apr 09 2021 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.292.b03-0.2.ea
+- Update to aarch64-shenandoah-jdk8u292-b03 (EA)
+- Update release notes for 8u292-b03.
+- Resolves: rhbz#1942306
+
+* Sat Mar 27 2021 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.292.b02-0.2.ea
+- Update to aarch64-shenandoah-jdk8u292-b02 (EA)
+- Update release notes for 8u292-b02.
+- Remove RH1868759 patch as this is now resolved upstream by JDK-8258833.
+- Resolves: rhbz#1942306
+
 * Thu Mar 25 2021 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.292.b01-0.2.ea
 - Update to aarch64-shenandoah-jdk8u292-b01 (EA)
 - Update release notes for 8u292-b01.
