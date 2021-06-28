@@ -65,7 +65,7 @@
 # Set of architectures for which we build slowdebug builds
 %global debug_arches    %{ix86} x86_64 sparcv9 sparc64 %{aarch64} %{power64}
 # Set of architectures for which we build fastdebug builds
-%global fastdebug_arches x86_64
+%global fastdebug_arches x86_64 ppc64le aarch64
 # Set of architectures with a Just-In-Time (JIT) compiler
 %global jit_arches      %{debug_arches}
 # Set of architectures which run a full bootstrap cycle
@@ -279,7 +279,7 @@
 %global updatever       %(VERSION=%{whole_update}; echo ${VERSION##*u})
 # eg jdk8u60-b27 -> b27
 %global buildver        %(VERSION=%{version_tag}; echo ${VERSION##*-})
-%global rpmrelease      2
+%global rpmrelease      3
 # Define milestone (EA for pre-releases, GA ("fcs") for releases)
 # Release will be (where N is usually a number starting at 1):
 # - 0.N%%{?extraver}%%{?dist} for EA releases,
@@ -2402,6 +2402,10 @@ cjc.mainProgram(args)
 %endif
 
 %changelog
+* Mon Jun 21 2021 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.302.b01-0.3.ea
+- Add ppc64le and aarch64 to fastdebug_arches
+- Resolves: rhbz#1969254
+
 * Fri Jun 18 2021 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.302.b01-0.2.ea
 - Cleanup architecture handling in preparation for extending set of fastdebug architectures
 - Fixed not-including fastdebug build in case of --without fastdebug
