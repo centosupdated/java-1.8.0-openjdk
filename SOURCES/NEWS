@@ -3,6 +3,45 @@ Key:
 JDK-X  - https://bugs.openjdk.java.net/browse/JDK-X
 CVE-XXXX-YYYY: https://cve.mitre.org/cgi-bin/cvename.cgi?name=XXXX-YYYY
 
+New in release OpenJDK 8u362 (2022-01-17):
+===========================================
+Live versions of these release notes can be found at:
+  * https://bit.ly/openjdk8u362
+  * https://builds.shipilev.net/backports-monitor/release-notes-openjdk8u362.html
+
+* Other changes
+  - JDK-8054066: com/sun/jdi/DoubleAgentTest.java fails with timeout
+  - JDK-8067941: [TESTBUG] Fix tests for OS with 64K page size.
+  - JDK-8071530: Update OS detection code to reflect Windows 10 version change
+  - JDK-8148005: One byte may be corrupted by get_datetime_string()
+  - JDK-8195607: sun/security/pkcs11/Secmod/TestNssDbSqlite.java failed with "NSS initialization failed" on NSS 3.34.1
+  - JDK-8206456: [TESTBUG] docker jtreg tests fail on systems without cpuset.effective_cpus / cpuset.effective_mems
+  - JDK-8253702: BigSur version number reported as 10.16, should be 11.nn
+  - JDK-8265527: tools/javac/diags/CheckExamples.java fails after JDK-8078024 8u backport
+  - JDK-8269850: Most JDK releases report macOS version 12 as 10.16 instead of 12.0
+  - JDK-8271459: C2: Missing NegativeArraySizeException when creating StringBuilder with negative capacity
+  - JDK-8273176: handle latest VS2019 in abstract_vm_version
+  - JDK-8274563: jfr/event/oldobject/TestClassLoaderLeak.java fails when GC cycles are not happening
+  - JDK-8274840: Update OS detection code to recognize Windows 11
+  - JDK-8283903: GetContainerCpuLoad does not return the correct result in share mode
+  - JDK-8288928: Incorrect GPL header in pnglibconf.h (backport of JDK-8185041)
+  - JDK-8292762: Remove .jcheck directories from jdk8u subcomponents
+  - JDK-8293181: Bump update version of OpenJDK: 8u362
+  - JDK-8293461: Add a test for JDK-8290832
+  - JDK-8293828: JFR: jfr/event/oldobject/TestClassLoaderLeak.java still fails when GC cycles are not happening
+  - JDK-8294863: Enable partial tier1 testing in GHA for JDK8
+  - JDK-8295164: JDK 8 jdi tests should not use tasklist command on Windows
+
+Notes on individual issues:
+===========================
+
+hotspot/runtime:
+
+JDK-8274840: Release Now Recognises Windows 11
+==============================================
+This release now correctly sets the `os.name` property to `Windows
+11`, as would be expected.
+
 New in release OpenJDK 8u352 (2022-10-18):
 ===========================================
 Live versions of these release notes can be found at:
@@ -107,6 +146,19 @@ are GC'ed or cleared by the application. This potential behavioral
 change might only impact existing code that would depend on
 PhantomReference being enqueued rather than when the referent be freed
 from the heap.
+
+core-libs/java.net:
+
+JDK-8286918: Better HttpServer service
+======================================
+The HttpServer can be optionally configured with a maximum connection
+limit by setting the jdk.httpserver.maxConnections system property. A
+value of 0 or a negative integer is ignored and considered to
+represent no connection limit. In the case of a positive integer
+value, any newly accepted connections will be first checked against
+the current count of established connections and, if the configured
+limit has been reached, then the newly accepted connection will be
+closed immediately.
 
 security-libs/javax.net.ssl:
 
