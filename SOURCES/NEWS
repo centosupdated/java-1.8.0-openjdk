@@ -84,6 +84,8 @@ Live versions of these release notes can be found at:
   - JDK-8297804: (tz) Update Timezone Data to 2022g
   - JDK-8299439: java/text/Format/NumberFormat/CurrencyFormat.java fails for hr_HR
   - JDK-8299483: ProblemList java/text/Format/NumberFormat/CurrencyFormat.java
+  - JDK-8300178: JDK-8286496 causes build failure on older GCC
+  - JDK-8300225: JDK-8288516 causes build failure on Windows + VS2010
 
 Notes on individual issues:
 ===========================

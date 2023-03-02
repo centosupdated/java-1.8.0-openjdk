@@ -313,7 +313,7 @@
 # note, following three variables are sedded from update_sources if used correctly. Hardcode them rather there.
 %global shenandoah_project      openjdk
 %global shenandoah_repo         shenandoah-jdk8u
-%global openjdk_revision        jdk8u362-b08
+%global openjdk_revision        jdk8u362-b09
 %global shenandoah_revision     shenandoah-%{openjdk_revision}
 # Define old aarch64/jdk8u tree variables for compatibility
 %global project         %{shenandoah_project}
@@ -323,6 +323,8 @@
 %global icedteaver      3.15.0
 # Define current Git revision for the FIPS support patches
 %global fipsver 6d1aade0648
+# Define current Git revision for the cacerts patch
+%global cacertsver 8139f2361c2
 
 # e.g. aarch64-shenandoah-jdk8u212-b04-shenandoah-merge-2019-04-30 -> aarch64-shenandoah-jdk8u212-b04
 %global version_tag     %(VERSION=%{revision}; echo ${VERSION%%-shenandoah-merge*})
@@ -1354,7 +1356,7 @@ Patch1000: rh1648249-add_commented_out_nss_cfg_provider_to_java_security.patch
 Patch1003: rh1582504-rsa_default_for_keytool.patch
 
 # Crypto policy and FIPS support patches
-# Patch is generated from the fips tree at https://github.com/rh-openjdk/jdk11u/tree/fips
+# Patch is generated from the fips tree at https://github.com/rh-openjdk/jdk8u/tree/fips
 # as follows: git diff %%{openjdk_revision} common jdk > fips-8u-$(git show -s --format=%h HEAD).patch
 # Diff is limited to src and make subdirectories to exclude .github changes
 # Fixes currently included:
@@ -1393,8 +1395,10 @@ Patch528: pr3083-rh1346460-for_ssl_debug_return_null_instead_of_exception_when_t
 # PR2888: OpenJDK should check for system cacerts database (e.g. /etc/pki/java/cacerts)
 # PR3575, RH1567204: System cacerts database handling should not affect jssecacerts
 # RH2055274: Revert default keystore to JAVA_HOME/jre/lib/security/cacerts in portable builds
-# Must be applied after crypto policy patch as it also changes java.security
-Patch539: pr2888-rh2055274-support_system_cacerts.patch
+# Must be applied after the FIPS patch as it also changes java.security
+# Patch is generated from the cacerts tree at https://github.com/rh-openjdk/jdk8u/tree/cacerts
+# as follows: git diff fips > pr2888-rh2055274-support_system_cacerts-$(git show -s --format=%h HEAD).patch
+Patch539: pr2888-rh2055274-support_system_cacerts-%{cacertsver}.patch
 # enable build of speculative store bypass hardened alt-java
 Patch600: rh1750419-redhat_alt_java.patch
 # JDK-8281098, PR3836: Extra compiler flags not passed to adlc build
@@ -2690,6 +2694,12 @@ cjc.mainProgram(args)
 %endif
 
 %changelog
+* Tue Jan 24 2023 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.362.b09-3
+- Update cacerts patch to fix OPENJDK-1433 SecurityManager issue
+- Update to shenandoah-jdk8u352-b09 (GA)
+- Update release notes for shenandoah-8u352-b09.
+- Resolves: rhbz#2162715
+
 * Fri Jan 13 2023 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.362.b08-3
 - Update to shenandoah-jdk8u352-b08 (GA)
 - Update release notes for shenandoah-8u352-b08.
