@@ -25,6 +25,9 @@
 %global build_loop1 %{nil}
 %endif
 
+# Indicates whether this is the default JDK on this version of RHEL
+%global is_system_jdk 1
+
 %global aarch64         aarch64 arm64 armv8
 # we need to distinguish between big and little endian PPC64
 %global ppc64le         ppc64le
@@ -183,6 +186,13 @@
 
 # New Version-String scheme-style defines
 %global majorver 8
+# Define version of OpenJDK 8 used
+%global project openjdk
+%global repo shenandoah-jdk8u
+%global openjdk_revision jdk8u392-b08
+%global shenandoah_revision shenandoah-%{openjdk_revision}
+# Define IcedTea version used for SystemTap tapsets and desktop files
+%global icedteaver      3.15.0
 
 # Convert an absolute path to a relative path.  Each symbolic link is
 # specified relative to the directory in which it is installed so that
@@ -193,7 +203,7 @@
 # Standard JPackage naming and versioning defines
 %global origin          openjdk
 %global origin_nice     OpenJDK
-%global top_level_dir_name   %{origin}
+%global top_level_dir_name   %{shenandoah_revision}
 
 # Define vendor information used by OpenJDK
 %global oj_vendor Red Hat, Inc.
@@ -208,34 +218,22 @@
 %global oj_vendor_bug_url  https://bugzilla.redhat.com/enter_bug.cgi?product=Fedora&component=%{name}&version=%{fedora}
 %else
 %if 0%{?rhel}
-%global oj_vendor_bug_url  https://bugzilla.redhat.com/enter_bug.cgi?product=Red%20Hat%20Enterprise%20Linux%20%{rhel}&component=%{name}
+%global oj_vendor_bug_url https://access.redhat.com/support/cases/
 %else
 %global oj_vendor_bug_url  https://bugzilla.redhat.com/enter_bug.cgi
 %endif
 %endif
 %endif
 
-# note, following three variables are sedded from update_sources if used correctly. Hardcode them rather there.
-%global shenandoah_project      openjdk
-%global shenandoah_repo         shenandoah-jdk8u
-%global openjdk_revision        jdk8u382-b05
-%global shenandoah_revision     shenandoah-%{openjdk_revision}
-# Define old aarch64/jdk8u tree variables for compatibility
-%global project         %{shenandoah_project}
-%global repo            %{shenandoah_repo}
-%global revision        %{shenandoah_revision}
-# Define IcedTea version used for SystemTap tapsets and desktop files
-%global icedteaver      3.15.0
-
 # e.g. aarch64-shenandoah-jdk8u212-b04-shenandoah-merge-2019-04-30 -> aarch64-shenandoah-jdk8u212-b04
-%global version_tag     %(VERSION=%{revision}; echo ${VERSION%%-shenandoah-merge*})
+%global version_tag     %(VERSION=%{shenandoah_revision}; echo ${VERSION%%-shenandoah-merge*})
 # eg # jdk8u60-b27 -> jdk8u60 or # aarch64-jdk8u60-b27 -> aarch64-jdk8u60  (dont forget spec escape % by %%)
 %global whole_update    %(VERSION=%{version_tag}; echo ${VERSION%%-*})
 # eg  jdk8u60 -> 60 or aarch64-jdk8u60 -> 60
 %global updatever       %(VERSION=%{whole_update}; echo ${VERSION##*u})
 # eg jdk8u60-b27 -> b27
 %global buildver        %(VERSION=%{version_tag}; echo ${VERSION##*-})
-%global rpmrelease      1
+%global rpmrelease      2
 # Define milestone (EA for pre-releases, GA ("fcs") for releases)
 # Release will be (where N is usually a number starting at 1):
 # - 0.N%%{?extraver}%%{?dist} for EA releases,
@@ -253,7 +251,12 @@
 %global eaprefix 0.
 %endif
 # priority must be 7 digits in total. The expression is workarounding tip
+%if %is_system_jdk
 %global priority        %(TIP=1800%{updatever};  echo ${TIP/tip/999})
+%else
+# for non-default using 1, so slowdebugs can have 0
+%global priority 00000%{interimver}1
+%endif
 
 %global javaver         1.%{majorver}.0
 
@@ -654,8 +657,8 @@ exit 0
 %{_mandir}/man1/javadoc-%{uniquesuffix %%1}.1*
 %{_mandir}/man1/javah-%{uniquesuffix %%1}.1*
 %{_mandir}/man1/javap-%{uniquesuffix %%1}.1*
-%{_mandir}/man1/jconsole-%{uniquesuffix %%1}.1*
 %{_mandir}/man1/jcmd-%{uniquesuffix %%1}.1*
+%{_mandir}/man1/jconsole-%{uniquesuffix %%1}.1*
 %{_mandir}/man1/jdb-%{uniquesuffix %%1}.1*
 %{_mandir}/man1/jdeps-%{uniquesuffix %%1}.1*
 %{_mandir}/man1/jhat-%{uniquesuffix %%1}.1*
@@ -728,13 +731,15 @@ Requires: gtk2%{?_isa}
 Provides: java-%{javaver}-%{origin} = %{epoch}:%{version}-%{release}
 
 # Standard JPackage base provides.
-Provides: jre = %{javaver}%1
-Provides: jre-%{origin}%1 = %{epoch}:%{version}-%{release}
 Provides: jre-%{javaver}%1 = %{epoch}:%{version}-%{release}
 Provides: jre-%{javaver}-%{origin}%1 = %{epoch}:%{version}-%{release}
 Provides: java-%{javaver}%1 = %{epoch}:%{version}-%{release}
+%if %is_system_jdk
 Provides: java-%{origin}%1 = %{epoch}:%{version}-%{release}
-Provides: java%1 = %{epoch}:%{javaver}
+Provides: jre-%{origin}%1 = %{epoch}:%{version}-%{release}
+Provides: java%1 = %{epoch}:%{version}-%{release}
+Provides: jre%1 = %{epoch}:%{version}-%{release}
+%endif
 # Standard JPackage extensions provides.
 Provides: java-fonts%1 = %{epoch}:%{version}
 
@@ -770,14 +775,16 @@ Requires(postun):   chkconfig >= 1.7
 Requires: lksctp-tools%{?_isa}, pcsc-lite-libs%{?_isa}, cups-libs%{?_isa}
 
 # Standard JPackage base provides
-Provides: jre-headless%1 = %{epoch}:%{javaver}
 Provides: jre-%{javaver}-%{origin}-headless%1 = %{epoch}:%{version}-%{release}
-Provides: jre-%{origin}-headless%1 = %{epoch}:%{version}-%{release}
 Provides: jre-%{javaver}-headless%1 = %{epoch}:%{version}-%{release}
 Provides: java-%{javaver}-%{origin}-headless%%1 = %{epoch}:%{version}-%{release}
 Provides: java-%{javaver}-headless%1 = %{epoch}:%{version}-%{release}
+%if %is_system_jdk
 Provides: java-%{origin}-headless%1 = %{epoch}:%{version}-%{release}
-Provides: java-headless%1 = %{epoch}:%{javaver}
+Provides: jre-%{origin}-headless%1 = %{epoch}:%{version}-%{release}
+Provides: jre-headless%1 = %{epoch}:%{version}-%{release}
+Provides: java-headless%1 = %{epoch}:%{version}-%{release}
+%endif
 # Standard JPackage extensions provides.
 Provides: jndi%1 = %{epoch}:%{version}
 Provides: jndi-ldap%1 = %{epoch}:%{version}
@@ -810,14 +817,16 @@ Requires(postun): %{_sbindir}/alternatives
 Requires(postun):   chkconfig >= 1.7
 
 # Standard JPackage devel provides.
-Provides: java-sdk-%{javaver}-%{origin}%1 = %{epoch}:%{version}
-Provides: java-sdk-%{javaver}%1 = %{epoch}:%{version}
-Provides: java-sdk-%{origin}%1 = %{epoch}:%{version}
-Provides: java-sdk%1 = %{epoch}:%{javaver}
-Provides: java-%{javaver}-devel%1 = %{epoch}:%{version}
-Provides: java-%{javaver}-%{origin}-devel%1 = %{epoch}:%{version}
-Provides: java-devel-%{origin}%1 = %{epoch}:%{version}
-Provides: java-devel%1 = %{epoch}:%{javaver}
+Provides: java-sdk-%{javaver}-%{origin}%1 = %{epoch}:%{version}-%{release}
+Provides: java-sdk-%{javaver}%1 = %{epoch}:%{version}-%{release}
+Provides: java-%{javaver}-devel%1 = %{epoch}:%{version}-%{release}
+Provides: java-%{javaver}-%{origin}-devel%1 = %{epoch}:%{version}-%{release}
+%if %is_system_jdk
+Provides: java-devel-%{origin}%1 = %{epoch}:%{version}-%{release}
+Provides: java-sdk-%{origin}%1 = %{epoch}:%{version}-%{release}
+Provides: java-devel%1 = %{epoch}:%{version}-%{release}
+Provides: java-sdk%1 = %{epoch}:%{version}-%{release}
+%endif
 
 #Obsoletes: java-1.7.0-openjdk-devel%1
 #Obsoletes: java-1.5.0-gcj-devel%1
@@ -828,9 +837,11 @@ Provides: java-devel%1 = %{epoch}:%{javaver}
 Requires: %{name}%1%{?_isa} = %{epoch}:%{version}-%{release}
 OrderWithRequires: %{name}-headless%1%{?_isa} = %{epoch}:%{version}-%{release}
 
-Provides: java-demo%1 = %{epoch}:%{version}-%{release}
 Provides: java-%{javaver}-demo%1 = %{epoch}:%{version}-%{release}
 Provides: java-%{javaver}-%{origin}-demo%1 = %{epoch}:%{version}-%{release}
+%if %is_system_jdk
+Provides: java-demo%1 = %{epoch}:%{version}-%{release}
+%endif
 
 #Obsoletes: java-1.7.0-openjdk-demo%1
 }
@@ -847,9 +858,11 @@ Requires(postun): %{_sbindir}/alternatives
 Requires(postun):   chkconfig >= 1.7
 
 # Standard JPackage javadoc provides.
-Provides: java-javadoc%1 = %{epoch}:%{version}-%{release}
 Provides: java-%{javaver}-javadoc%1 = %{epoch}:%{version}-%{release}
 Provides: java-%{javaver}-%{origin}-javadoc%1 = %{epoch}:%{version}-%{release}
+%if %is_system_jdk
+Provides: java-javadoc%1 = %{epoch}:%{version}-%{release}
+%endif
 
 #Obsoletes: java-1.7.0-openjdk-javadoc%1
 
@@ -915,10 +928,10 @@ URL:      http://openjdk.java.net/
 # OpenJDK 8u, the aarch64 port and Shenandoah
 # To regenerate, use:
 # VERSION=%%{shenandoah_revision}
-# FILE_NAME_ROOT=%%{shenandoah_project}-%%{shenandoah_repo}-${VERSION}
+# FILE_NAME_ROOT=%%{project}-%%{repo}-${VERSION}
 # REPO_ROOT=<path to checked-out repository> generate_source_tarball.sh
-# where the source is obtained from http://hg.openjdk.java.net/%%{project}/%%{repo}
-Source0: %{shenandoah_project}-%{shenandoah_repo}-%{shenandoah_revision}-4curve.tar.xz
+# where the source is obtained from http://github.com/%%{project}/%%{repo}
+Source0: %{project}-%{repo}-%{shenandoah_revision}.tar.xz
 
 # Custom README for -src subpackage
 Source2:  README.md
@@ -1046,6 +1059,8 @@ Patch203: jdk8042159-allow_using_system_installed_lcms2-root.patch
 Patch204: jdk8042159-allow_using_system_installed_lcms2-jdk.patch
 # JDK-8186464, RH1433262: ZipFile cannot read some InfoZip ZIP64 zip files
 Patch12: jdk8186464-rh1433262-zip64_failure.patch
+# JDK-8312489, OJ2095: Increase jdk.jar.maxSignatureFileSize default which is too low for JARs such as WhiteSource/Mend unified agent jar
+Patch2000: jdk8312489-max_sig_default_increase.patch
 
 #############################################
 #
@@ -1121,14 +1136,6 @@ BuildRequires: pkgconfig
 BuildRequires: xorg-x11-proto-devel
 BuildRequires: zip
 BuildRequires: unzip
-%ifarch %{arm}
-BuildRequires: devtoolset-7-build
-BuildRequires: devtoolset-7-binutils
-BuildRequires: devtoolset-7-gcc
-BuildRequires: devtoolset-7-gcc-c++
-BuildRequires: devtoolset-7-gdb
-%endif 
-
 # Use OpenJDK 7 where available (on RHEL) to avoid
 # having to use the rhel-7.x-java-unsafe-candidate hack
 %if ! 0%{?fedora} && 0%{?rhel} <= 7
@@ -1382,6 +1389,7 @@ if [ $prioritylength -ne 7 ] ; then
 fi
 # For old patches
 ln -s %{top_level_dir_name} jdk8
+ln -s %{top_level_dir_name} openjdk
 
 cp %{SOURCE2} .
 
@@ -1430,9 +1438,12 @@ sh %{SOURCE12}
 
 # Upstreamed fixes
 pushd %{top_level_dir_name}
+# JDK-8312489 backport, proposed for 8u402: https://github.com/openjdk/jdk8u-dev/pull/381
+%patch2000 -p1
 popd
 
 # RPM-only fixes
+# system cacerts support
 %patch539
 %patch600
 
@@ -1492,10 +1503,6 @@ sed -e "s:@NSS_LIBDIR@:%{NSS_LIBDIR}:g" %{SOURCE11} > nss.cfg
 
 
 %build
-%ifarch %{arm}
-%{?enable_devtoolset7:%{enable_devtoolset7}}
-%endif
-
 # How many CPU's do we have?
 export NUM_PROC=%(/usr/bin/getconf _NPROCESSORS_ONLN 2> /dev/null || :)
 export NUM_PROC=${NUM_PROC:-1}
@@ -1518,9 +1525,6 @@ EXTRA_CPP_FLAGS="%ourcppflags"
 %ifarch %{power64} ppc
 # fix rpmlint warnings
 EXTRA_CFLAGS="$EXTRA_CFLAGS -fno-strict-aliasing"
-%endif
-%ifarch %{arm}
-EXTRA_CFLAGS="$EXTRA_CFLAGS -Wno-nonnull"
 %endif
 EXTRA_ASFLAGS="${EXTRA_CFLAGS}"
 export EXTRA_CFLAGS EXTRA_ASFLAGS
@@ -2145,9 +2149,74 @@ require "copy_jdk_configs.lua"
 # important note, see https://bugzilla.redhat.com/show_bug.cgi?id=1038092 for whole issue
 # all config/noreplace files (and more) have to be declared in pretrans. See pretrans
 %{files_jre_headless %{nil}}
+# RHEL-11313; alternatives not owned by packages
+%if %is_system_jdk
+%ghost %{_bindir}/java
+%ghost %{_jvmdir}/jre
+%ghost %{_jvmjardir}/jre
+%ghost %{_bindir}/%{alt_java_name}
+%ghost %{_bindir}/jjs
+%ghost %{_bindir}/keytool
+%ghost %{_bindir}/orbd
+%ghost %{_bindir}/pack200
+%ghost %{_bindir}/rmid
+%ghost %{_bindir}/rmiregistry
+%ghost %{_bindir}/servertool
+%ghost %{_bindir}/tnameserv
+%ghost %{_bindir}/unpack200
+%ghost %{_jvmdir}/jre-%{origin}
+%ghost %{_jvmjardir}/jre-%{origin}
+%ghost %{_jvmdir}/jre-%{javaver}
+%ghost %{_jvmjardir}/jre-%{javaver}
+%ghost %{_jvmdir}/jre-%{javaver}-%{origin}
+%ghost %{_jvmjardir}/jre-%{javaver}-%{origin}
+%endif
 
 %files devel
 %{files_devel %{nil}}
+# RHEL-11313; alternatives not owned by packages
+%if %is_system_jdk
+%ghost %{_bindir}/javac
+%ghost %{_jvmdir}/java
+%ghost %{_jvmjardir}/java
+%ghost %{_bindir}/appletviewer
+%ghost %{_bindir}/clhsdb
+%ghost %{_bindir}/extcheck
+%ghost %{_bindir}/hsdb
+%ghost %{_bindir}/idlj
+%ghost %{_bindir}/jar
+%ghost %{_bindir}/jarsigner
+%ghost %{_bindir}/javadoc
+%ghost %{_bindir}/javah
+%ghost %{_bindir}/javap
+%ghost %{_bindir}/jcmd
+%ghost %{_bindir}/jconsole
+%ghost %{_bindir}/jdb
+%ghost %{_bindir}/jdeps
+%ghost %{_bindir}/jfr
+%ghost %{_bindir}/jhat
+%ghost %{_bindir}/jinfo
+%ghost %{_bindir}/jmap
+%ghost %{_bindir}/jps
+%ghost %{_bindir}/jrunscript
+%ghost %{_bindir}/jsadebugd
+%ghost %{_bindir}/jstack
+%ghost %{_bindir}/jstat
+%ghost %{_bindir}/jstatd
+%ghost %{_bindir}/native2ascii
+%ghost %{_bindir}/rmic
+%ghost %{_bindir}/schemagen
+%ghost %{_bindir}/serialver
+%ghost %{_bindir}/wsgen
+%ghost %{_bindir}/wsimport
+%ghost %{_bindir}/xjc
+%ghost %{_jvmdir}/java-%{origin}
+%ghost %{_jvmjardir}/java-%{origin}
+%ghost %{_jvmdir}/java-%{javaver}
+%ghost %{_jvmjardir}/java-%{origin}
+%ghost %{_jvmdir}/java-%{javaver}-%{origin}
+%ghost %{_jvmjardir}/java-%{javaver}-%{origin}
+%endif
 
 %files demo -f %{name}-demo.files
 %{files_demo %{nil}}
@@ -2157,13 +2226,21 @@ require "copy_jdk_configs.lua"
 
 %files javadoc
 %{files_javadoc %{nil}}
+# RHEL-11313; alternatives not owned by packages
+%if %is_system_jdk
+%ghost %{_javadocdir}/java
+%endif
 
 # this puts huge file to /usr/share
-# unluckily ti is really a documentation file
+# unluckily it is really a documentation file
 # and unluckily it really is architecture-dependent, as eg. aot and grail are now x86_64 only
 # same for debug variant
 %files javadoc-zip
 %{files_javadoc_zip %{nil}}
+# RHEL-11313; alternatives not owned by packages
+%if %is_system_jdk
+%ghost %{_javadocdir}/java-zip
+%endif
 
 %files accessibility
 %{files_accessibility %{nil}}
@@ -2196,9 +2273,37 @@ require "copy_jdk_configs.lua"
 %endif
 
 %changelog
+* Mon Oct 16 2023 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.392.b08-2
+- Revert jcmd move as jcmd will not operate without tools.jar
+- Related: RHEL-13577
+
+* Tue Oct 10 2023 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.392.b08-1
+- Update to shenandoah-jdk8u392-b08 (GA)
+- Update release notes for shenandoah-8u392-b08.
+- Update generate_tarball.sh to be closer to upstream vanilla script inc. no more ECC removal
+- Update bug URL for RHEL to point to the Red Hat customer portal
+- Change top_level_dir_name to use the VCS tag, matching new upstream release style tarball
+- Regenerate PR2462 patch following JDK-8315135
+- Add backport of JDK-8312489 heading upstream for 8u402 (see OPENJDK-2095)
+- Add missing JFR alternative ghost
+- Move jcmd to the headless package
+- ** This tarball is embargoed until 2023-10-17 @ 1pm PT. **
+- Resolves: RHEL-12212
+- Resolves: RHEL-13574
+- Resolves: RHEL-13575
+- Resolves: RHEL-13576
+- Resolves: RHEL-11319
+- Resolves: RHEL-13577
+
+* Tue Oct 10 2023 Jiri Vanek <jvanek@redhat.com> - 1:1.8.0.392.b08-1
+- For non debug subpackages, ghosted all alternatives (rhbz1649776)
+- For non system JDKs, if-outed versionless provides.
+- Aligned versions to be %%{epoch}:%%{version}-%%{release} instead of chaotic
+- Related: RHEL-11319
+
 * Fri Jul 14 2023 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.382.b05-1
-- Update to shenandoah-jdk8u372-b05 (GA)
-- Update release notes for shenandoah-8u372-b05.
+- Update to shenandoah-jdk8u382-b05 (GA)
+- Update release notes for shenandoah-8u382-b05.
 - ** This tarball is embargoed until 2023-07-18 @ 1pm PT. **
 - Resolves: rhbz#2221106
 
