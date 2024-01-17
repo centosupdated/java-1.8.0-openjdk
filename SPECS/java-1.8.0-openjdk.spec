@@ -189,7 +189,7 @@
 # Define version of OpenJDK 8 used
 %global project openjdk
 %global repo shenandoah-jdk8u
-%global openjdk_revision jdk8u392-b08
+%global openjdk_revision jdk8u402-b06
 %global shenandoah_revision shenandoah-%{openjdk_revision}
 # Define IcedTea version used for SystemTap tapsets and desktop files
 %global icedteaver      3.15.0
@@ -233,7 +233,7 @@
 %global updatever       %(VERSION=%{whole_update}; echo ${VERSION##*u})
 # eg jdk8u60-b27 -> b27
 %global buildver        %(VERSION=%{version_tag}; echo ${VERSION##*-})
-%global rpmrelease      2
+%global rpmrelease      1
 # Define milestone (EA for pre-releases, GA ("fcs") for releases)
 # Release will be (where N is usually a number starting at 1):
 # - 0.N%%{?extraver}%%{?dist} for EA releases,
@@ -737,8 +737,8 @@ Provides: java-%{javaver}%1 = %{epoch}:%{version}-%{release}
 %if %is_system_jdk
 Provides: java-%{origin}%1 = %{epoch}:%{version}-%{release}
 Provides: jre-%{origin}%1 = %{epoch}:%{version}-%{release}
-Provides: java%1 = %{epoch}:%{version}-%{release}
-Provides: jre%1 = %{epoch}:%{version}-%{release}
+Provides: java%1 = %{epoch}:%{javaver}
+Provides: jre%1 = %{epoch}:%{javaver}
 %endif
 # Standard JPackage extensions provides.
 Provides: java-fonts%1 = %{epoch}:%{version}
@@ -782,8 +782,8 @@ Provides: java-%{javaver}-headless%1 = %{epoch}:%{version}-%{release}
 %if %is_system_jdk
 Provides: java-%{origin}-headless%1 = %{epoch}:%{version}-%{release}
 Provides: jre-%{origin}-headless%1 = %{epoch}:%{version}-%{release}
-Provides: jre-headless%1 = %{epoch}:%{version}-%{release}
-Provides: java-headless%1 = %{epoch}:%{version}-%{release}
+Provides: jre-headless%1 = %{epoch}:%{javaver}
+Provides: java-headless%1 = %{epoch}:%{javaver}
 %endif
 # Standard JPackage extensions provides.
 Provides: jndi%1 = %{epoch}:%{version}
@@ -824,8 +824,8 @@ Provides: java-%{javaver}-%{origin}-devel%1 = %{epoch}:%{version}-%{release}
 %if %is_system_jdk
 Provides: java-devel-%{origin}%1 = %{epoch}:%{version}-%{release}
 Provides: java-sdk-%{origin}%1 = %{epoch}:%{version}-%{release}
-Provides: java-devel%1 = %{epoch}:%{version}-%{release}
-Provides: java-sdk%1 = %{epoch}:%{version}-%{release}
+Provides: java-devel%1 = %{epoch}:%{javaver}
+Provides: java-sdk%1 = %{epoch}:%{javaver}
 %endif
 
 #Obsoletes: java-1.7.0-openjdk-devel%1
@@ -1059,8 +1059,6 @@ Patch203: jdk8042159-allow_using_system_installed_lcms2-root.patch
 Patch204: jdk8042159-allow_using_system_installed_lcms2-jdk.patch
 # JDK-8186464, RH1433262: ZipFile cannot read some InfoZip ZIP64 zip files
 Patch12: jdk8186464-rh1433262-zip64_failure.patch
-# JDK-8312489, OJ2095: Increase jdk.jar.maxSignatureFileSize default which is too low for JARs such as WhiteSource/Mend unified agent jar
-Patch2000: jdk8312489-max_sig_default_increase.patch
 
 #############################################
 #
@@ -1136,14 +1134,6 @@ BuildRequires: pkgconfig
 BuildRequires: xorg-x11-proto-devel
 BuildRequires: zip
 BuildRequires: unzip
-%ifarch %{arm}
-BuildRequires: devtoolset-7-build
-BuildRequires: devtoolset-7-binutils
-BuildRequires: devtoolset-7-gcc
-BuildRequires: devtoolset-7-gcc-c++
-BuildRequires: devtoolset-7-gdb
-%endif 
-
 # Use OpenJDK 7 where available (on RHEL) to avoid
 # having to use the rhel-7.x-java-unsafe-candidate hack
 %if ! 0%{?fedora} && 0%{?rhel} <= 7
@@ -1446,8 +1436,6 @@ sh %{SOURCE12}
 
 # Upstreamed fixes
 pushd %{top_level_dir_name}
-# JDK-8312489 backport, proposed for 8u402: https://github.com/openjdk/jdk8u-dev/pull/381
-%patch2000 -p1
 popd
 
 # RPM-only fixes
@@ -1511,10 +1499,6 @@ sed -e "s:@NSS_LIBDIR@:%{NSS_LIBDIR}:g" %{SOURCE11} > nss.cfg
 
 
 %build
-%ifarch %{arm}
-%{?enable_devtoolset7:%{enable_devtoolset7}}
-%endif
-
 # How many CPU's do we have?
 export NUM_PROC=%(/usr/bin/getconf _NPROCESSORS_ONLN 2> /dev/null || :)
 export NUM_PROC=${NUM_PROC:-1}
@@ -1537,9 +1521,6 @@ EXTRA_CPP_FLAGS="%ourcppflags"
 %ifarch %{power64} ppc
 # fix rpmlint warnings
 EXTRA_CFLAGS="$EXTRA_CFLAGS -fno-strict-aliasing"
-%endif
-%ifarch %{arm}
-EXTRA_CFLAGS="$EXTRA_CFLAGS -Wno-nonnull"
 %endif
 EXTRA_ASFLAGS="${EXTRA_CFLAGS}"
 export EXTRA_CFLAGS EXTRA_ASFLAGS
@@ -2288,6 +2269,26 @@ require "copy_jdk_configs.lua"
 %endif
 
 %changelog
+* Thu Jan 11 2024 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.402.b06-0.1.ea
+- Update to shenandoah-jdk8u402-b06 (GA)
+- Update release notes for shenandoah-8u402-b06.
+- Drop local copy of JDK-8312489 which is now included upstream
+- Switch to GA mode.
+- ** This tarball is embargoed until 2024-01-16 @ 1pm PT. **
+- Resolves: RHEL-17914
+- Resolves: RHEL-20965
+
+* Wed Jan 03 2024 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.402.b01-0.1.ea
+- Update to shenandoah-jdk8u402-b01 (EA)
+- Update release notes for shenandoah-8u402-b01.
+- Switch to EA mode.
+- Sync NEWS with vanilla branch version.
+- Related: RHEL-17914
+
+* Sat Dec 16 2023 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.392.b08-3
+- Restore %%{epoch}:%%{javaver} versioning to jre, java, jre-headless, java-headless, java-devel & java-sdk
+- Resolves: RHEL-19630
+
 * Mon Oct 16 2023 Andrew Hughes <gnu.andrew@redhat.com> - 1:1.8.0.392.b08-2
 - Revert jcmd move as jcmd will not operate without tools.jar
 - Related: RHEL-13577
